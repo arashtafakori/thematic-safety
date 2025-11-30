@@ -4,6 +4,8 @@ import pandas as pd
 import os
 from tkinter import ttk
 
+from settings import SettingsFrame
+
 
 class ThematicApp:
     def __init__(self, root):
@@ -51,7 +53,7 @@ class ThematicApp:
         settings_frame.pack(fill="x", padx=10, pady=5)
 
         settings_button = tk.Button(settings_frame, text="Settings",
-                                   command=self.open_settings, bg="#4CAF50", fg="white",
+                                   command=self.open_settings_window, bg="#4CAF50", fg="white",
                                    font=("Arial", 10), relief="raised")
         settings_button.pack(fill="x")
 
@@ -151,15 +153,9 @@ class ThematicApp:
             self.excel_data = None
             self.file_path_label.config(text="No file selected")
 
-    def open_settings(self):
-        """Handle settings button click"""
-        settings_window = tk.Toplevel(self.root)
-        settings_window.title("Settings")
-        settings_window.geometry("400x300")
-
-        # Settings content would go here
-        tk.Label(settings_window, text="Settings Panel",
-                font=("Arial", 14)).pack(pady=20)
+    def open_settings_window(self):
+        """Show settings frame in the right panel"""
+        self.update_right_panel("Settings")
 
     def handle_phase_click(self, phase_name):
         """Handle phase button clicks"""
@@ -183,6 +179,8 @@ class ThematicApp:
 
         if phase_name == "Standard raw data":
             self.show_raw_data()
+        elif phase_name == "Settings":
+            self.show_settings()
         else:
             # Placeholder for other phases
             info_label = tk.Label(self.right_frame,
@@ -231,6 +229,12 @@ class ThematicApp:
         summary_label = tk.Label(summary_frame, text=summary_text,
                                 font=("Arial", 10), bg="#ffffff", fg="#666")
         summary_label.pack(anchor="w")
+
+
+    def show_settings(self):
+        """Show the settings frame in the right panel"""
+        settings_frame = SettingsFrame(self.right_frame)
+        settings_frame.pack(fill="both", expand=True)
 
 
 def main():
