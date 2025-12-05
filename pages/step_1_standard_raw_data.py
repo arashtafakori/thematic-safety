@@ -4,7 +4,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from .chat import ChatPanel
-from .prompt import PromptEditor
+from .prompt import PromptTab
 
 
 class RawDataFrame(tk.Frame):
@@ -55,16 +55,6 @@ class RawDataFrame(tk.Frame):
         buttons_frame = tk.Frame(header, bg="#ffffff")
         buttons_frame.pack(side="right")
 
-        self.prompt_button = tk.Button(
-            buttons_frame,
-            text="Run the prompt",
-            command=self._open_prompt_editor,
-            bg="#673AB7",
-            fg="white",
-            padx=10,
-        )
-        self.prompt_button.pack(side="left", padx=(0, 8))
-
         self.reset_button = tk.Button(
             buttons_frame,
             text="Reset",
@@ -106,13 +96,19 @@ class RawDataFrame(tk.Frame):
         notebook.pack(fill="both", expand=True)
 
         data_tab = tk.Frame(notebook, bg="#ffffff")
+        prompt_tab = tk.Frame(notebook, bg="#ffffff")
         processed_tab = tk.Frame(notebook, bg="#ffffff")
 
         notebook.add(data_tab, text="Data")
+        notebook.add(prompt_tab, text="Run the prompt")
         notebook.add(processed_tab, text="Processed data")
 
         self.data_tree = self._create_table(data_tab)
         self.processed_tree = self._create_table(processed_tab)
+
+        # Embed the prompt editor UI inside the "Run the prompt" tab
+        prompt_panel = PromptTab(prompt_tab, self.prompt_config_path, parent_frame=self)
+        prompt_panel.pack(fill="both", expand=True)
 
     def _create_table(self, parent):
         table_frame = tk.Frame(parent, bg="#ffffff")
