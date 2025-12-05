@@ -6,6 +6,7 @@ from tkinter import ttk
 
 from pages.settings import SettingsFrame
 from pages.step_1_standard_raw_data import RawDataFrame
+from pages.step_2_phase_1_familiarization import Phase1FamiliarizationFrame
 
 
 class ThematicApp:
@@ -189,6 +190,8 @@ class ThematicApp:
 
         if phase_name == "Standard raw data":
             self.show_raw_data()
+        elif phase_name == "Phase 1- Familiarization":
+            self.show_phase1_familiarization()
         elif phase_name == "Settings":
             self.show_settings()
         else:
@@ -219,6 +222,28 @@ class ThematicApp:
             no_data_label = tk.Label(self.right_frame, text="No data loaded. Please select a valid Excel file.",
                                      font=("Arial", 12), bg="#ffffff")
             no_data_label.pack(pady=20)
+
+    def show_phase1_familiarization(self):
+        """Display Phase 1 familiarization frame"""
+        for widget in self.right_frame.winfo_children():
+            if isinstance(widget, tk.Label) and widget.cget("text") not in [
+                "Settings",
+                "Standard raw data",
+                "Phase 1- Familiarization",
+            ]:
+                continue
+            widget.destroy()
+
+        if self.excel_file_path is None:
+            messagebox.showwarning("Warning", "Please select an Excel file first.")
+            return
+
+        frame = Phase1FamiliarizationFrame(
+            self.right_frame,
+            app=self,
+            excel_path=self.excel_file_path,
+        )
+        frame.pack(fill="both", expand=True)
 
     def show_settings(self):
         """Show the settings frame in the right panel"""
