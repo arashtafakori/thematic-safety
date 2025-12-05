@@ -131,7 +131,16 @@ class RawDataFrame(tk.Frame):
         tree = ttk.Treeview(table_frame, columns=self.table_columns, show="headings")
         for column in self.table_columns:
             tree.heading(column, text=column)
-            tree.column(column, anchor="w", width=140, stretch=True)
+            if column == "Year":
+                tree.column(column, anchor="w", width=50, stretch=False)
+            elif column == "Department":
+                tree.column(column, anchor="w", width=100, stretch=False)
+            else:  # For "Quote" and any other columns
+                tree.column(column, anchor="w", width=150, stretch=True)
+
+        # Configure alternating row colors
+        tree.tag_configure("oddrow", background="white")
+        tree.tag_configure("evenrow", background="#f0f0f0")
 
         scrollbar = ttk.Scrollbar(table_frame, orient="vertical", command=tree.yview)
         tree.configure(yscrollcommand=scrollbar.set)
@@ -155,9 +164,10 @@ class RawDataFrame(tk.Frame):
         for row_id in self.data_tree.get_children():
             self.data_tree.delete(row_id)
 
-        for _, row in self.data.iterrows():
+        for index, row in self.data.iterrows():
             values = [str(row.get(col, "")) for col in self.table_columns]
-            self.data_tree.insert("", "end", values=values)
+            tag = "evenrow" if index % 2 == 0 else "oddrow"
+            self.data_tree.insert("", "end", values=values, tags=(tag,))
 
     def _populate_processed_table(self, rows):
         if self.processed_tree is None:
@@ -166,8 +176,9 @@ class RawDataFrame(tk.Frame):
         for row_id in self.processed_tree.get_children():
             self.processed_tree.delete(row_id)
 
-        for values in rows:
-            self.processed_tree.insert("", "end", values=values)
+        for index, values in enumerate(rows):
+            tag = "evenrow" if index % 2 == 0 else "oddrow"
+            self.processed_tree.insert("", "end", values=values, tags=(tag,))
 
     # ------------------------------------------------------------------ #
     # Button state + actions

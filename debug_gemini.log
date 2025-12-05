@@ -23,3 +23,15 @@
 [2025-12-05T20:01:43.748801] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/models/gemini-2.5-flash-preview-09-2025:generateContent?key=AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw
 [2025-12-05T20:01:44.248705] Response received. Status: 404
 [2025-12-05T20:01:44.248705] HTTP Error: 
+[2025-12-05T20:06:24.339586] Starting Gemini request...
+[2025-12-05T20:06:24.340089] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/models/gemini-3-pro-preview:generateContent?key=AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw
+[2025-12-05T20:06:24.782408] Response received. Status: 404
+[2025-12-05T20:06:24.784412] HTTP Error: 
+[2025-12-05T20:06:42.329764] Starting Gemini request...
+[2025-12-05T20:06:42.330764] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/models/gemini-3-pro-preview:generateContent?key=AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw
+[2025-12-05T20:06:42.822372] Response received. Status: 404
+[2025-12-05T20:06:42.823372] HTTP Error: 
+[2025-12-05T20:14:45.747154] Starting Gemini request...
+[2025-12-05T20:14:45.748154] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/models/gemini-2.5-flash-preview-09-2025:generateContent?key=AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw
+[2025-12-05T20:14:46.195724] Response received. Status: 404
+[2025-12-05T20:14:46.195944] HTTP Error: 

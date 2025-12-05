@@ -192,6 +192,11 @@ class ChatPanel(tk.Frame):
         )
         self.messages_text.pack(side="left", fill="both", expand=True)
 
+        # Configure tags for alternating message colors
+        self.messages_text.tag_configure("user", background="#e1f5fe")
+        self.messages_text.tag_configure("ai", background="#f1f8e9")
+        self.messages_text.tag_configure("system", background="#fbe9e7", foreground="red")
+
         messages_scrollbar = ttk.Scrollbar(messages_frame, orient="vertical", command=self.messages_text.yview)
         messages_scrollbar.pack(side="right", fill="y")
         self.messages_text.configure(yscrollcommand=messages_scrollbar.set)
@@ -363,7 +368,20 @@ class ChatPanel(tk.Frame):
             return
 
         self.messages_text.configure(state="normal")
-        self.messages_text.insert("end", f"{author}: {message}\n\n")
+        start_index = self.messages_text.index("end-1c")
+
+        full_message = f"{author}: {message}\n\n"
+        self.messages_text.insert("end", full_message)
+
+        end_index = self.messages_text.index("end-1c")
+
+        if author.lower() == "you":
+            self.messages_text.tag_add("user", start_index, end_index)
+        elif author.lower() == "system":
+            self.messages_text.tag_add("system", start_index, end_index)
+        else:  # AI, AI (error), etc.
+            self.messages_text.tag_add("ai", start_index, end_index)
+
         self.messages_text.see("end")
         self.messages_text.configure(state="disabled")
 

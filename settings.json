@@ -1,5 +1,5 @@
 {
-    "selected_provider": "deepseek",
+    "selected_provider": "gemini",
     "providers": {
         "gemini": {
             "api_key": "AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw",
@@ -15,7 +15,7 @@
                 "deepseek-chat",
                 "deepseek-reasoner"
             ],
-            "selected_model": "deepseek-chat"
+            "selected_model": "deepseek-reasoner"
         }
     }
 }
