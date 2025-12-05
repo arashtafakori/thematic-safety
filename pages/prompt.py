@@ -45,7 +45,7 @@ class PromptEditor(tk.Toplevel):
 
         tk.Button(
             button_frame,
-            text="Save",
+            text="Save the prompt",
             command=self._save_prompt,
             bg="#4CAF50",
             fg="white",
@@ -161,7 +161,7 @@ class PromptEditor(tk.Toplevel):
 
         reset_run_button = tk.Button(
             selection_frame,
-            text="Reset + Run",
+            text="Reset + Run the prompt",
             command=self._on_reset_and_run,
             bg="#4CAF50",
             fg="white",
@@ -292,7 +292,7 @@ class PromptTab(tk.Frame):
 
         tk.Button(
             button_frame,
-            text="Save",
+            text="Save the prompt",
             command=self._save_prompt,
             bg="#4CAF50",
             fg="white",
@@ -390,7 +390,7 @@ class PromptTab(tk.Frame):
 
         reset_run_button = tk.Button(
             selection_frame,
-            text="Reset + Run",
+            text="Reset + Run the prompt",
             command=self._on_reset_and_run,
             bg="#4CAF50",
             fg="white",
