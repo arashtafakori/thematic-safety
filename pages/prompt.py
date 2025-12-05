@@ -271,12 +271,13 @@ class PromptEditor(tk.Toplevel):
 class PromptTab(tk.Frame):
     """Frame-based prompt editor for embedding in a Notebook tab."""
 
-    def __init__(self, parent, config_path: Path, parent_frame=None):
+    def __init__(self, parent, config_path: Path, parent_frame=None, *, expect_table: bool = True):
         super().__init__(parent)
 
         # Parent frame is typically the RawDataFrame so we can trigger reset/run
         self.parent_frame = parent_frame or parent
         self.config_path = Path(config_path)
+        self.expect_table = expect_table
 
         # Settings + provider/model selection
         self.project_root = Path(__file__).resolve().parent.parent
@@ -595,20 +596,29 @@ class PromptTab(tk.Frame):
         return {"columns": columns, "rows": serializable_rows}
 
     def _compose_prompt(self, base_prompt: str, data_payload: Dict[str, Any]) -> str:
-        instructions = (
-            f"{base_prompt}\n\n"
-            "You are given the user's tabular data as JSON under the `data` key below.\n"
-            "Transform it according to the instructions above and respond ONLY with valid JSON "
-            "that matches this schema:\n"
-            "{\n"
-            '  "columns": ["Column A", "Column B", ...],\n'
-            '  "rows": [\n'
-            '    ["value11", "value12", ...],\n'
-            '    ["value21", "value22", ...]\n'
-            "  ]\n"
-            "}\n"
-            "Do not include extra commentary, code fences, or Markdown."
-        )
+        if self.expect_table:
+            instructions = (
+                f"{base_prompt}\n\n"
+                "You are given the user's tabular data as JSON under the `data` key below.\n"
+                "Transform it according to the instructions above and respond ONLY with valid JSON "
+                "that matches this schema:\n"
+                "{\n"
+                '  "columns": ["Column A", "Column B", ...],\n'
+                '  "rows": [\n'
+                '    ["value11", "value12", ...],\n'
+                '    ["value21", "value22", ...]\n'
+                "  ]\n"
+                "}\n"
+                "Do not include extra commentary, code fences, or Markdown."
+            )
+        else:
+            instructions = (
+                f"{base_prompt}\n\n"
+                "You are given the user's tabular data as JSON under the `data` key below.\n"
+                "Use it to craft a comprehensive response. You may respond in Markdown "
+                "with headings, lists, or tables as appropriate. Do not wrap the entire "
+                "response in code fences unless explicitly requested."
+            )
         return f"{instructions}\n\ndata = {json.dumps(data_payload, ensure_ascii=False, indent=2)}"
 
     # ------------------------------------------------------------------ #
@@ -632,17 +642,26 @@ class PromptTab(tk.Frame):
             response = service.generate_content(prompt)
             self._log_async("Response received from provider. Parsing output...")
             text = self._extract_response_text(response)
-            columns, rows = self._parse_table_from_response(text)
+            columns: Optional[List[str]] = None
+            rows: Optional[List[List[str]]] = None
+            if self.expect_table:
+                columns, rows = self._parse_table_from_response(text)
 
             if request_id in self._cancelled_requests:
                 self._cancelled_requests.discard(request_id)
                 self._log_async("Response ignored because the request was cancelled.")
                 return
 
-            self.after(
-                0,
-                lambda: self._handle_success(columns, rows, request_id),
-            )
+            if self.expect_table and columns is not None and rows is not None:
+                self.after(
+                    0,
+                    lambda: self._handle_success(columns, rows, request_id),
+                )
+            else:
+                self.after(
+                    0,
+                    lambda: self._handle_text_success(text, request_id),
+                )
         except Exception as exc:  # noqa: BLE001
             if request_id in self._cancelled_requests:
                 self._cancelled_requests.discard(request_id)
@@ -741,6 +760,24 @@ class PromptTab(tk.Frame):
         except Exception as exc:  # noqa: BLE001
             messagebox.showerror("Prompt", f"Unable to load processed data: {exc}")
             self._log(f"Failed to update processed data table: {exc}")
+
+    def _handle_text_success(self, text: str, request_id: int):
+        self.request_in_progress = False
+        if self._active_request_id == request_id:
+            self._active_request_id = None
+        self._set_run_button_mode("idle")
+        self._request_thread = None
+
+        try:
+            handler = getattr(self.parent_frame, "_handle_text_result", None)
+            if callable(handler):
+                handler(text)
+                self._log("Processed text result updated successfully.")
+            else:
+                messagebox.showinfo("Prompt", text)
+        except Exception as exc:  # noqa: BLE001
+            messagebox.showerror("Prompt", f"Unable to load processed text: {exc}")
+            self._log(f"Failed to update processed text: {exc}")
 
     def _handle_error(self, message: str, request_id: int):
         self.request_in_progress = False

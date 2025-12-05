@@ -24,6 +24,8 @@ class RawDataFrame(tk.Frame):
         self.processed_tree: ttk.Treeview | None = None
         self.table_columns = self._infer_columns()
         self.processed_columns = list(self.table_columns)
+        self.data_rows: list[list[str]] = []
+        self.processed_rows: list[list[str]] = []
 
         self.reset_button: tk.Button | None = None
         self.ai_button: tk.Button | None = None
@@ -97,16 +99,30 @@ class RawDataFrame(tk.Frame):
         notebook.add(prompt_tab, text="Run the prompt")
         notebook.add(processed_tab, text="Processed data")
 
-        self.data_tree = self._create_table(data_tab, self.table_columns)
-        self.processed_tree = self._create_table(processed_tab, self.processed_columns)
+        self.data_tree = self._create_table(data_tab, self.table_columns, table_key="data")
+        self.processed_tree = self._create_table(processed_tab, self.processed_columns, table_key="processed")
 
         # Embed the prompt editor UI inside the "Run the prompt" tab
         prompt_panel = PromptTab(prompt_tab, self.prompt_config_path, parent_frame=self)
         prompt_panel.pack(fill="both", expand=True)
 
-    def _create_table(self, parent, columns):
+    def _create_table(self, parent, columns, table_key: str):
         table_frame = tk.Frame(parent, bg="#ffffff")
         table_frame.pack(fill="both", expand=True)
+
+        search_var = tk.StringVar()
+
+        search_frame = tk.Frame(table_frame, bg="#ffffff")
+        search_frame.pack(fill="x", pady=(0, 6))
+
+        tk.Label(
+            search_frame,
+            text="Search:",
+            bg="#ffffff",
+        ).pack(side="left")
+
+        search_entry = tk.Entry(search_frame, textvariable=search_var)
+        search_entry.pack(side="left", fill="x", expand=True, padx=(8, 0))
 
         tree = ttk.Treeview(table_frame, columns=columns, show="headings")
         self._configure_tree_columns(tree, columns)
@@ -120,6 +136,15 @@ class RawDataFrame(tk.Frame):
 
         tree.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
+
+        def _on_search(*_):
+            query = search_var.get().strip().lower()
+            if table_key == "data":
+                self._apply_search_filter(tree, self.data_rows, self.table_columns, query)
+            else:
+                self._apply_search_filter(tree, self.processed_rows, self.processed_columns, query)
+
+        search_var.trace_add("write", _on_search)
         return tree
 
     def _configure_tree_columns(self, tree: ttk.Treeview, columns: list[str]):
@@ -148,10 +173,13 @@ class RawDataFrame(tk.Frame):
         for row_id in self.data_tree.get_children():
             self.data_tree.delete(row_id)
 
+        self.data_rows.clear()
+
         for index, row in self.data.iterrows():
             values = [str(row.get(col, "")) for col in self.table_columns]
             tag = "evenrow" if index % 2 == 0 else "oddrow"
             self.data_tree.insert("", "end", values=values, tags=(tag,))
+            self.data_rows.append(values)
 
     def _populate_processed_table(self, rows, columns=None):
         if self.processed_tree is None:
@@ -182,9 +210,11 @@ class RawDataFrame(tk.Frame):
         if normalized_rows:
             if self.reset_button:
                 self.reset_button.config(state="normal")
+            self.processed_rows = normalized_rows
             self._persist_processed_data(self.processed_columns, normalized_rows)
             self._notify_phase_ready()
         else:
+            self.processed_rows = []
             self._clear_processed_sheet()
             self._notify_phase_reset()
 
@@ -285,11 +315,30 @@ class RawDataFrame(tk.Frame):
 
         for row_id in self.processed_tree.get_children():
             self.processed_tree.delete(row_id)
+        self.processed_rows.clear()
 
         if self.reset_button:
             self.reset_button.config(state="disabled")
         self._clear_processed_sheet()
         self._notify_phase_reset()
+
+    # ------------------------------------------------------------------ #
+    # Search helpers
+    # ------------------------------------------------------------------ #
+    def _apply_search_filter(self, tree: ttk.Treeview, rows: list[list[str]], columns: list[str], query: str):
+        for row_id in tree.get_children():
+            tree.delete(row_id)
+
+        if not rows:
+            return
+
+        for index, row in enumerate(rows):
+            if query:
+                haystack = " ".join(row).lower()
+                if query not in haystack:
+                    continue
+            tag = "evenrow" if index % 2 == 0 else "oddrow"
+            tree.insert("", "end", values=row, tags=(tag,))
 
     def _load_existing_processed_sheet(self):
         if not self.excel_path:
