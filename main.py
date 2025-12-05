@@ -207,7 +207,12 @@ class ThematicApp:
             widget.destroy()
 
         if self.excel_data is not None:
-            raw_data_frame = RawDataFrame(self.right_frame, self.excel_data)
+            raw_data_frame = RawDataFrame(
+                self.right_frame,
+                self.excel_data,
+                app=self,
+                excel_path=self.excel_file_path,
+            )
             raw_data_frame.pack(fill="both", expand=True)
         else:
             # Optionally, show a message when no data is loaded
@@ -225,6 +230,12 @@ class ThematicApp:
         button = self.phase_buttons.get(phase_name)
         if button:
             button.configure(state="normal")
+
+    def disable_phase_button(self, phase_name):
+        """Disable a specific phase button"""
+        button = self.phase_buttons.get(phase_name)
+        if button:
+            button.configure(state="disabled")
 
     def disable_all_phase_buttons(self):
         """Disable all phase buttons (used before data is loaded)"""

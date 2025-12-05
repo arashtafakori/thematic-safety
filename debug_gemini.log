@@ -209,3 +209,32 @@
   }
 }
 
+[2025-12-05T21:25:38.862738] Starting Gemini request...
+[2025-12-05T21:25:38.863251] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw
+[2025-12-05T21:25:39.565316] Response received. Status: 403
+[2025-12-05T21:25:39.566321] HTTP Error: {
+  "error": {
+    "code": 403,
+    "message": "Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent are blocked.",
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "API_KEY_SERVICE_BLOCKED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "service": "generativelanguage.googleapis.com",
+          "methodName": "google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent",
+          "apiName": "generativelanguage.googleapis.com",
+          "consumer": "projects/639866775504"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent are blocked."
+      }
+    ]
+  }
+}
+

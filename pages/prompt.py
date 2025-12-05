@@ -1,7 +1,15 @@
 import json
+import re
+import threading
+from datetime import datetime
 from pathlib import Path
-import tkinter as tk
 from tkinter import messagebox, ttk
+from typing import Any, Dict, List, Optional
+
+import tkinter as tk
+
+from services.deepseek_service import DeepseekService
+from services.gemini_service import GeminiService
 
 
 class PromptEditor(tk.Toplevel):
@@ -280,14 +288,57 @@ class PromptTab(tk.Frame):
 
         self.provider_combo: ttk.Combobox | None = None
         self.model_combo: ttk.Combobox | None = None
+        self.run_button: tk.Button | None = None
+        self.log_text: tk.Text | None = None
+
+        # Request management
+        self.request_in_progress = False
+        self._request_thread: Optional[threading.Thread] = None
+        self._request_counter = 0
+        self._active_request_id: Optional[int] = None
+        self._cancelled_requests: set[int] = set()
 
         self._build_header_controls()
 
-        # Main prompt editor text area
-        self.prompt_text = tk.Text(self, wrap="word")
-        self.prompt_text.pack(fill="both", expand=True, padx=10, pady=(10, 0))
+        # Main prompt editor + logger areas
+        content_frame = tk.Frame(self)
+        content_frame.pack(fill="both", expand=True, padx=10, pady=(10, 0))
 
-        button_frame = tk.Frame(self)
+        tk.Label(
+            content_frame,
+            text="Prompt",
+            anchor="w",
+            font=("Arial", 10, "bold"),
+        ).pack(anchor="w", pady=(0, 4))
+
+        prompt_frame = tk.Frame(content_frame)
+        prompt_frame.pack(fill="both", expand=True)
+
+        self.prompt_text = tk.Text(prompt_frame, wrap="word", height=10)
+        self.prompt_text.pack(side="left", fill="both", expand=True)
+
+        prompt_scroll = ttk.Scrollbar(prompt_frame, orient="vertical", command=self.prompt_text.yview)
+        prompt_scroll.pack(side="right", fill="y")
+        self.prompt_text.configure(yscrollcommand=prompt_scroll.set)
+
+        tk.Label(
+            content_frame,
+            text="Logs",
+            anchor="w",
+            font=("Arial", 10, "bold"),
+        ).pack(anchor="w", pady=(12, 4))
+
+        log_frame = tk.Frame(content_frame)
+        log_frame.pack(fill="both", expand=True)
+
+        self.log_text = tk.Text(log_frame, wrap="word", height=8, state="disabled", background="#f4f4f4")
+        self.log_text.pack(side="left", fill="both", expand=True)
+
+        log_scroll = ttk.Scrollbar(log_frame, orient="vertical", command=self.log_text.yview)
+        log_scroll.pack(side="right", fill="y")
+        self.log_text.configure(yscrollcommand=log_scroll.set)
+
+        button_frame = tk.Frame(self, bg="#ffffff")
         button_frame.pack(fill="x", padx=10, pady=10)
 
         tk.Button(
@@ -388,14 +439,14 @@ class PromptTab(tk.Frame):
         )
         self.model_combo.grid(row=0, column=3, sticky="ew", padx=(8, 8))
 
-        reset_run_button = tk.Button(
+        self.run_button = tk.Button(
             selection_frame,
             text="Reset + Run the prompt",
             command=self._on_reset_and_run,
             bg="#4CAF50",
             fg="white",
         )
-        reset_run_button.grid(row=0, column=4, sticky="e")
+        self.run_button.grid(row=0, column=4, sticky="e")
 
         selection_frame.columnconfigure(1, weight=1)
         selection_frame.columnconfigure(3, weight=2)
@@ -438,6 +489,14 @@ class PromptTab(tk.Frame):
         else:
             self.model_var.set("")
 
+    def _set_run_button_mode(self, mode: str):
+        if self.run_button is None:
+            return
+        if mode == "processing":
+            self.run_button.config(text="Processing...", bg="#F57C00")
+        else:
+            self.run_button.config(text="Reset + Run the prompt", bg="#4CAF50")
+
     def _on_provider_change(self, event=None):
         """When provider changes, refresh models list."""
         self._refresh_models_for_provider()
@@ -447,19 +506,266 @@ class PromptTab(tk.Frame):
         Reset the processed data and run the processing again on the parent page,
         while also saving the current provider/model selection.
         """
+        if self.request_in_progress:
+            self._cancel_current_request()
+            return
+
         provider_key = self.provider_var.get() or "gemini"
         model_name = (self.model_var.get() or "").strip()
         self._save_selection_to_settings(provider_key, model_name)
+        self._log(f"Preparing request for provider '{provider_key}' model '{model_name or '(default)'}'.")
 
-        # If the parent has the reset/run methods (RawDataFrame), call them.
+        # Clear previous processed data if possible
         try:
             if hasattr(self.parent_frame, "_reset_processed_data"):
                 self.parent_frame._reset_processed_data()
-            if hasattr(self.parent_frame, "_run_processing"):
-                self.parent_frame._run_processing()
+                self._log("Cleared previous processed data before running prompt.")
         except Exception:
-            # Do not crash the editor if parent actions fail.
             pass
+
+        prompt_text = self.prompt_text.get("1.0", "end-1c").strip()
+        if not prompt_text:
+            messagebox.showwarning("Prompt", "Please provide a prompt before running.")
+            return
+
+        data_payload = self._collect_table_data()
+        if not data_payload["columns"]:
+            messagebox.showwarning("Prompt", "No column definitions were found for the Data table.")
+            self._log("Aborted run: no columns detected in Data tab.")
+            return
+
+        if not data_payload["rows"]:
+            messagebox.showwarning("Prompt", "There is no data available in the Data tab.")
+            self._log("Aborted run: no rows detected in Data tab.")
+            return
+
+        formatted_prompt = self._compose_prompt(prompt_text, data_payload)
+        self._log("Final prompt being sent to the provider:\n" + formatted_prompt)
+
+        self.request_in_progress = True
+        self._request_counter += 1
+        request_id = self._request_counter
+        self._active_request_id = request_id
+        self._set_run_button_mode("processing")
+        self._log("Dispatching request to the provider...")
+
+        thread = threading.Thread(
+            target=self._run_prompt_request,
+            args=(formatted_prompt, provider_key, model_name or None, request_id),
+            daemon=True,
+        )
+        self._request_thread = thread
+        thread.start()
+
+    # ------------------------------------------------------------------ #
+    # Prompt + data helpers
+    # ------------------------------------------------------------------ #
+    def _collect_table_data(self) -> Dict[str, Any]:
+        columns = list(getattr(self.parent_frame, "table_columns", []))
+        rows: List[Dict[str, Any]] = []
+        serializable_rows: List[Dict[str, Any]] = []
+
+        def _to_serializable(value: Any):
+            if isinstance(value, (str, int, float, bool)) or value is None:
+                return value
+            return str(value)
+
+        parent_data = getattr(self.parent_frame, "data", None)
+        if parent_data is not None:
+            try:
+                rows = parent_data.to_dict(orient="records")
+            except AttributeError:
+                pass
+
+        if not rows:
+            tree = getattr(self.parent_frame, "data_tree", None)
+            if tree is not None and columns:
+                for row_id in tree.get_children():
+                    values = tree.item(row_id, "values")
+                    row = {columns[i]: values[i] for i in range(min(len(columns), len(values)))}
+                    rows.append(row)
+
+        if not columns and rows:
+            columns = list(rows[0].keys())
+
+        for row in rows:
+            sanitized = {str(k): _to_serializable(v) for k, v in row.items()}
+            serializable_rows.append(sanitized)
+
+        return {"columns": columns, "rows": serializable_rows}
+
+    def _compose_prompt(self, base_prompt: str, data_payload: Dict[str, Any]) -> str:
+        instructions = (
+            f"{base_prompt}\n\n"
+            "You are given the user's tabular data as JSON under the `data` key below.\n"
+            "Transform it according to the instructions above and respond ONLY with valid JSON "
+            "that matches this schema:\n"
+            "{\n"
+            '  "columns": ["Column A", "Column B", ...],\n'
+            '  "rows": [\n'
+            '    ["value11", "value12", ...],\n'
+            '    ["value21", "value22", ...]\n'
+            "  ]\n"
+            "}\n"
+            "Do not include extra commentary, code fences, or Markdown."
+        )
+        return f"{instructions}\n\ndata = {json.dumps(data_payload, ensure_ascii=False, indent=2)}"
+
+    # ------------------------------------------------------------------ #
+    # Request lifecycle
+    # ------------------------------------------------------------------ #
+    def _cancel_current_request(self):
+        if not self.request_in_progress:
+            return
+        if self._active_request_id is not None:
+            self._cancelled_requests.add(self._active_request_id)
+        self.request_in_progress = False
+        self._active_request_id = None
+        self._set_run_button_mode("idle")
+        self._request_thread = None
+        self._log("Current request has been cancelled by the user.")
+
+    def _run_prompt_request(self, prompt: str, provider_key: str, model_name: Optional[str], request_id: int):
+        try:
+            service = self._create_service(provider_key, model_name)
+            self._log_async("Connecting to provider API...")
+            response = service.generate_content(prompt)
+            self._log_async("Response received from provider. Parsing output...")
+            text = self._extract_response_text(response)
+            columns, rows = self._parse_table_from_response(text)
+
+            if request_id in self._cancelled_requests:
+                self._cancelled_requests.discard(request_id)
+                self._log_async("Response ignored because the request was cancelled.")
+                return
+
+            self.after(
+                0,
+                lambda: self._handle_success(columns, rows, request_id),
+            )
+        except Exception as exc:  # noqa: BLE001
+            if request_id in self._cancelled_requests:
+                self._cancelled_requests.discard(request_id)
+                self._log_async("Error ignored because the request was cancelled.")
+                return
+            self.after(0, lambda: self._handle_error(str(exc), request_id))
+
+    def _create_service(self, provider_key: str, model_name: Optional[str]):
+        if provider_key == "gemini":
+            return GeminiService(settings_path=str(self.settings_path), model=model_name)
+        if provider_key == "deepseek":
+            return DeepseekService(settings_path=str(self.settings_path), model=model_name)
+        raise ValueError(f"Unknown provider: {provider_key}")
+
+    def _extract_response_text(self, response: Dict[str, Any]) -> str:
+        # Gemini-style
+        try:
+            candidates = response.get("candidates")
+            if isinstance(candidates, list) and candidates:
+                for candidate in candidates:
+                    content = candidate.get("content", {})
+                    parts = content.get("parts", [])
+                    texts = [part.get("text", "") for part in parts if isinstance(part, dict)]
+                    combined = "\n".join(t.strip() for t in texts if t.strip())
+                    if combined:
+                        return combined
+        except AttributeError:
+            pass
+
+        # Deepseek/OpenAI-style
+        try:
+            choices = response.get("choices")
+            if isinstance(choices, list) and choices:
+                first = choices[0] or {}
+                message = first.get("message") or {}
+                content = message.get("content")
+                if isinstance(content, str) and content.strip():
+                    return content.strip()
+        except AttributeError:
+            pass
+
+        return "Unable to parse AI response."
+
+    def _extract_json_payload(self, text: str) -> Dict[str, Any]:
+        stripped = text.strip()
+        try:
+            payload = json.loads(stripped)
+            if isinstance(payload, dict):
+                return payload
+        except json.JSONDecodeError:
+            pass
+
+        match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", stripped, re.DOTALL)
+        if match:
+            snippet = match.group(1)
+            try:
+                payload = json.loads(snippet)
+                if isinstance(payload, dict):
+                    return payload
+            except json.JSONDecodeError:
+                pass
+        raise ValueError("The AI response was not valid JSON. Please adjust the prompt and try again.")
+
+    def _parse_table_from_response(self, text: str):
+        payload = self._extract_json_payload(text)
+        columns = payload.get("columns")
+        rows = payload.get("rows")
+
+        if not isinstance(columns, list) or not columns:
+            raise ValueError("The AI response did not include a 'columns' list.")
+        if not isinstance(rows, list) or not rows:
+            raise ValueError("The AI response did not include any rows.")
+
+        normalized_rows: List[List[str]] = []
+        for row in rows:
+            if isinstance(row, dict):
+                normalized_rows.append([str(row.get(col, "")) for col in columns])
+            elif isinstance(row, (list, tuple)):
+                normalized_rows.append([str(row[i]) if i < len(row) else "" for i in range(len(columns))])
+            else:
+                normalized_rows.append([str(row)])
+
+        return [str(col) for col in columns], normalized_rows
+
+    def _handle_success(self, columns: List[str], rows: List[List[str]], request_id: int):
+        self.request_in_progress = False
+        if self._active_request_id == request_id:
+            self._active_request_id = None
+        self._set_run_button_mode("idle")
+        self._request_thread = None
+
+        try:
+            if hasattr(self.parent_frame, "_populate_processed_table"):
+                self.parent_frame._populate_processed_table(rows, columns)
+            self._log("Processed data table updated successfully.")
+        except Exception as exc:  # noqa: BLE001
+            messagebox.showerror("Prompt", f"Unable to load processed data: {exc}")
+            self._log(f"Failed to update processed data table: {exc}")
+
+    def _handle_error(self, message: str, request_id: int):
+        self.request_in_progress = False
+        if self._active_request_id == request_id:
+            self._active_request_id = None
+        self._set_run_button_mode("idle")
+        self._request_thread = None
+        messagebox.showerror("Prompt", message)
+        self._log(f"Request failed: {message}")
+
+    # ------------------------------------------------------------------ #
+    # Logging helpers
+    # ------------------------------------------------------------------ #
+    def _log(self, message: str):
+        if self.log_text is None:
+            return
+        timestamp = datetime.now().strftime("%H:%M:%S")
+        formatted = f"[{timestamp}] {message}\n"
+        self.log_text.configure(state="normal")
+        self.log_text.insert("end", formatted)
+        self.log_text.see("end")
+        self.log_text.configure(state="disabled")
+
+    def _log_async(self, message: str):
+        self.after(0, lambda: self._log(message))
 
     # ------------------------------------------------------------------ #
     # Prompt load/save

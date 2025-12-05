@@ -3,14 +3,19 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+from openpyxl import Workbook, load_workbook
+
 from .chat import ChatPanel
 from .prompt import PromptTab
 
 
 class RawDataFrame(tk.Frame):
-    def __init__(self, parent, data):
+    def __init__(self, parent, data, *, app=None, excel_path: str | None = None):
         super().__init__(parent, bg="#ffffff")
         self.data = data
+        self.app = app
+        self.excel_path = excel_path
+        self.sheet_name = "step_1_standard_raw_data"
         self.project_root = Path(__file__).resolve().parent.parent
         self.prompt_config_path = self.project_root / "step_1_standard_raw_data.json"
         self.prompt_data = self._load_prompt_data()
@@ -18,11 +23,9 @@ class RawDataFrame(tk.Frame):
         self.data_tree: ttk.Treeview | None = None
         self.processed_tree: ttk.Treeview | None = None
         self.table_columns = self._infer_columns()
+        self.processed_columns = list(self.table_columns)
 
-        self.prompt_button: tk.Button | None = None
-        self.run_button: tk.Button | None = None
         self.reset_button: tk.Button | None = None
-        self.next_button: tk.Button | None = None
         self.ai_button: tk.Button | None = None
 
         self.content_container: tk.Frame | None = None
@@ -33,6 +36,7 @@ class RawDataFrame(tk.Frame):
         self._create_widgets()
         self._populate_data_table()
         self._configure_initial_button_states()
+        self._load_existing_processed_sheet()
 
     # ------------------------------------------------------------------ #
     # UI construction
@@ -65,16 +69,6 @@ class RawDataFrame(tk.Frame):
         )
         self.reset_button.pack(side="left", padx=(0, 8))
 
-        self.next_button = tk.Button(
-            buttons_frame,
-            text="Go to the next step",
-            command=self._go_to_next_step,
-            bg="#2196F3",
-            fg="white",
-            padx=10,
-        )
-        self.next_button.pack(side="left")
-
         self.ai_button = tk.Button(
             buttons_frame,
             text="AI Agent",
@@ -103,26 +97,19 @@ class RawDataFrame(tk.Frame):
         notebook.add(prompt_tab, text="Run the prompt")
         notebook.add(processed_tab, text="Processed data")
 
-        self.data_tree = self._create_table(data_tab)
-        self.processed_tree = self._create_table(processed_tab)
+        self.data_tree = self._create_table(data_tab, self.table_columns)
+        self.processed_tree = self._create_table(processed_tab, self.processed_columns)
 
         # Embed the prompt editor UI inside the "Run the prompt" tab
         prompt_panel = PromptTab(prompt_tab, self.prompt_config_path, parent_frame=self)
         prompt_panel.pack(fill="both", expand=True)
 
-    def _create_table(self, parent):
+    def _create_table(self, parent, columns):
         table_frame = tk.Frame(parent, bg="#ffffff")
         table_frame.pack(fill="both", expand=True)
 
-        tree = ttk.Treeview(table_frame, columns=self.table_columns, show="headings")
-        for column in self.table_columns:
-            tree.heading(column, text=column)
-            if column == "Year":
-                tree.column(column, anchor="w", width=50, stretch=False)
-            elif column == "Department":
-                tree.column(column, anchor="w", width=100, stretch=False)
-            else:  # For "Quote" and any other columns
-                tree.column(column, anchor="w", width=150, stretch=True)
+        tree = ttk.Treeview(table_frame, columns=columns, show="headings")
+        self._configure_tree_columns(tree, columns)
 
         # Configure alternating row colors
         tree.tag_configure("oddrow", background="white")
@@ -134,6 +121,17 @@ class RawDataFrame(tk.Frame):
         tree.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
         return tree
+
+    def _configure_tree_columns(self, tree: ttk.Treeview, columns: list[str]):
+        tree["columns"] = columns
+        for column in columns:
+            tree.heading(column, text=column)
+            if column == "Year":
+                tree.column(column, anchor="w", width=50, stretch=False)
+            elif column == "Department":
+                tree.column(column, anchor="w", width=100, stretch=False)
+            else:
+                tree.column(column, anchor="w", width=150, stretch=True)
 
     # ------------------------------------------------------------------ #
     # Data helpers
@@ -155,33 +153,121 @@ class RawDataFrame(tk.Frame):
             tag = "evenrow" if index % 2 == 0 else "oddrow"
             self.data_tree.insert("", "end", values=values, tags=(tag,))
 
-    def _populate_processed_table(self, rows):
+    def _populate_processed_table(self, rows, columns=None):
         if self.processed_tree is None:
             return
+
+        target_columns = columns or self.table_columns
+        self.processed_columns = list(target_columns)
+        self._configure_tree_columns(self.processed_tree, self.processed_columns)
 
         for row_id in self.processed_tree.get_children():
             self.processed_tree.delete(row_id)
 
+        normalized_rows: list[list[str]] = []
+
         for index, values in enumerate(rows):
+            if isinstance(values, dict):
+                row_values = [str(values.get(col, "")) for col in self.processed_columns]
+            else:
+                row_values = [str(value) for value in values]
+                if len(row_values) < len(self.processed_columns):
+                    row_values.extend([""] * (len(self.processed_columns) - len(row_values)))
+                elif len(row_values) > len(self.processed_columns):
+                    row_values = row_values[: len(self.processed_columns)]
             tag = "evenrow" if index % 2 == 0 else "oddrow"
-            self.processed_tree.insert("", "end", values=values, tags=(tag,))
+            self.processed_tree.insert("", "end", values=row_values, tags=(tag,))
+            normalized_rows.append(row_values)
+
+        if normalized_rows:
+            if self.reset_button:
+                self.reset_button.config(state="normal")
+            self._persist_processed_data(self.processed_columns, normalized_rows)
+            self._notify_phase_ready()
+        else:
+            self._clear_processed_sheet()
+            self._notify_phase_reset()
+
+    # ------------------------------------------------------------------ #
+    # Persistence helpers
+    # ------------------------------------------------------------------ #
+    def _persist_processed_data(self, columns: list[str], rows: list[list[str]]):
+        if not self.excel_path:
+            return
+
+        excel_path = Path(self.excel_path)
+        sheet_name = self.sheet_name
+
+        try:
+            if excel_path.exists():
+                workbook = load_workbook(excel_path)
+                is_new_workbook = False
+            else:
+                workbook = Workbook()
+                is_new_workbook = True
+        except Exception as exc:  # noqa: BLE001
+            messagebox.showerror("Excel", f"Unable to open Excel file:\n{exc}")
+            return
+
+        if sheet_name in workbook.sheetnames:
+            worksheet = workbook[sheet_name]
+            worksheet.delete_rows(1, worksheet.max_row)
+        else:
+            if is_new_workbook and len(workbook.sheetnames) == 1 and workbook.active:
+                worksheet = workbook.active
+                worksheet.title = sheet_name
+                worksheet.delete_rows(1, worksheet.max_row)
+            else:
+                worksheet = workbook.create_sheet(title=sheet_name)
+
+        worksheet.append([str(col) for col in columns])
+        for row in rows:
+            worksheet.append([str(value) for value in row])
+
+        try:
+            workbook.save(excel_path)
+        except Exception as exc:  # noqa: BLE001
+            messagebox.showerror("Excel", f"Unable to save processed data:\n{exc}")
+        finally:
+            workbook.close()
+
+    def _clear_processed_sheet(self):
+        if not self.excel_path:
+            return
+
+        excel_path = Path(self.excel_path)
+        if not excel_path.exists():
+            return
+
+        try:
+            workbook = load_workbook(excel_path)
+        except Exception:  # noqa: BLE001
+            return
+
+        sheet_name = self.sheet_name
+        if sheet_name in workbook.sheetnames:
+            worksheet = workbook[sheet_name]
+            worksheet.delete_rows(1, worksheet.max_row)
+            try:
+                workbook.save(excel_path)
+            except Exception:  # noqa: BLE001
+                pass
+        workbook.close()
+
+    def _notify_phase_ready(self):
+        if self.app:
+            self.app.enable_phase_button("Phase 1- Familiarization")
+
+    def _notify_phase_reset(self):
+        if self.app and hasattr(self.app, "disable_phase_button"):
+            self.app.disable_phase_button("Phase 1- Familiarization")
 
     # ------------------------------------------------------------------ #
     # Button state + actions
     # ------------------------------------------------------------------ #
     def _configure_initial_button_states(self):
-        if self.prompt_button:
-            self.prompt_button.config(state="normal")
-        if self.run_button:
-            self.run_button.config(state="normal")
         if self.reset_button:
             self.reset_button.config(state="disabled")
-        if self.next_button:
-            self.next_button.config(state="disabled")
-
-    def _open_prompt_editor(self):
-        PromptEditor(self, self.prompt_config_path)
-        self.prompt_data = self._load_prompt_data()
 
     def _run_processing(self):
         if self.data is None:
@@ -191,14 +277,7 @@ class RawDataFrame(tk.Frame):
             [str(row.get(col, "")) for col in self.table_columns]
             for _, row in self.data.iterrows()
         ]
-        self._populate_processed_table(processed_rows)
-
-        if self.run_button:
-            self.run_button.config(state="disabled")
-        if self.reset_button:
-            self.reset_button.config(state="normal")
-        if self.next_button:
-            self.next_button.config(state="normal")
+        self._populate_processed_table(processed_rows, self.table_columns)
 
     def _reset_processed_data(self):
         if self.processed_tree is None:
@@ -207,18 +286,54 @@ class RawDataFrame(tk.Frame):
         for row_id in self.processed_tree.get_children():
             self.processed_tree.delete(row_id)
 
-        if self.run_button:
-            self.run_button.config(state="normal")
         if self.reset_button:
             self.reset_button.config(state="disabled")
-        if self.next_button:
-            self.next_button.config(state="disabled")
+        self._clear_processed_sheet()
+        self._notify_phase_reset()
 
-    def _go_to_next_step(self):
-        messagebox.showinfo(
-            "Next step",
-            "Next step workflow is not implemented yet.",
-        )
+    def _load_existing_processed_sheet(self):
+        if not self.excel_path:
+            return
+
+        excel_path = Path(self.excel_path)
+        if not excel_path.exists():
+            return
+
+        try:
+            workbook = load_workbook(excel_path)
+        except Exception:  # noqa: BLE001
+            return
+
+        sheet_name = self.sheet_name
+        if sheet_name not in workbook.sheetnames:
+            workbook.close()
+            return
+
+        worksheet = workbook[sheet_name]
+        rows = list(worksheet.iter_rows(values_only=True))
+        workbook.close()
+
+        if not rows:
+            return
+
+        header = rows[0]
+        columns = [str(col) for col in header if col is not None]
+        if not columns:
+            return
+
+        data_rows: list[list[str]] = []
+        for row in rows[1:]:
+            if row is None:
+                continue
+            row_values = []
+            for i in range(len(columns)):
+                value = row[i] if i < len(row) else ""
+                row_values.append("" if value is None else str(value))
+            if any(cell for cell in row_values):
+                data_rows.append(row_values)
+
+        if data_rows:
+            self._populate_processed_table(data_rows, columns)
 
     # ------------------------------------------------------------------ #
     # Chat panel
