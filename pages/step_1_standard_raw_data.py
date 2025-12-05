@@ -4,7 +4,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from .chat import ChatPanel
-from .prompt_editor import PromptEditor
+from .prompt import PromptEditor
 
 
 class RawDataFrame(tk.Frame):
@@ -57,23 +57,13 @@ class RawDataFrame(tk.Frame):
 
         self.prompt_button = tk.Button(
             buttons_frame,
-            text="Prompt",
+            text="Run the prompt",
             command=self._open_prompt_editor,
             bg="#673AB7",
             fg="white",
             padx=10,
         )
         self.prompt_button.pack(side="left", padx=(0, 8))
-
-        self.run_button = tk.Button(
-            buttons_frame,
-            text="Run",
-            command=self._run_processing,
-            bg="#4CAF50",
-            fg="white",
-            padx=10,
-        )
-        self.run_button.pack(side="left", padx=(0, 8))
 
         self.reset_button = tk.Button(
             buttons_frame,

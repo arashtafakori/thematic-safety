@@ -35,3 +35,177 @@
 [2025-12-05T20:14:45.748154] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/models/gemini-2.5-flash-preview-09-2025:generateContent?key=AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw
 [2025-12-05T20:14:46.195724] Response received. Status: 404
 [2025-12-05T20:14:46.195944] HTTP Error: 
+[2025-12-05T20:17:12.508289] Starting Gemini request...
+[2025-12-05T20:17:12.509287] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw
+[2025-12-05T20:17:12.914981] Response received. Status: 403
+[2025-12-05T20:17:12.915863] HTTP Error: {
+  "error": {
+    "code": 403,
+    "message": "Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent are blocked.",
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "API_KEY_SERVICE_BLOCKED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "methodName": "google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent",
+          "consumer": "projects/639866775504",
+          "apiName": "generativelanguage.googleapis.com",
+          "service": "generativelanguage.googleapis.com"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent are blocked."
+      }
+    ]
+  }
+}
+
+[2025-12-05T20:17:50.318952] Starting Gemini request...
+[2025-12-05T20:17:50.318952] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-preview:generateContent?key=AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw
+[2025-12-05T20:17:50.746364] Response received. Status: 403
+[2025-12-05T20:17:50.747148] HTTP Error: {
+  "error": {
+    "code": 403,
+    "message": "Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent are blocked.",
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "API_KEY_SERVICE_BLOCKED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "consumer": "projects/639866775504",
+          "apiName": "generativelanguage.googleapis.com",
+          "methodName": "google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent",
+          "service": "generativelanguage.googleapis.com"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent are blocked."
+      }
+    ]
+  }
+}
+
+[2025-12-05T20:18:09.745288] Starting Gemini request...
+[2025-12-05T20:18:09.745792] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-preview:generateContent?key=AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw
+[2025-12-05T20:18:10.147312] Response received. Status: 403
+[2025-12-05T20:18:10.148314] HTTP Error: {
+  "error": {
+    "code": 403,
+    "message": "Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent are blocked.",
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "API_KEY_SERVICE_BLOCKED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "apiName": "generativelanguage.googleapis.com",
+          "service": "generativelanguage.googleapis.com",
+          "consumer": "projects/639866775504",
+          "methodName": "google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent are blocked."
+      }
+    ]
+  }
+}
+
+[2025-12-05T20:20:36.938358] Starting Gemini request...
+[2025-12-05T20:20:36.939277] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw
+[2025-12-05T20:20:37.507248] Response received. Status: 403
+[2025-12-05T20:20:37.508264] HTTP Error: {
+  "error": {
+    "code": 403,
+    "message": "Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent are blocked.",
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "API_KEY_SERVICE_BLOCKED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "methodName": "google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent",
+          "service": "generativelanguage.googleapis.com",
+          "consumer": "projects/639866775504",
+          "apiName": "generativelanguage.googleapis.com"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent are blocked."
+      }
+    ]
+  }
+}
+
+[2025-12-05T20:25:12.046968] Starting Gemini request...
+[2025-12-05T20:25:12.047967] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw
+[2025-12-05T20:25:12.430556] Response received. Status: 403
+[2025-12-05T20:25:12.431463] HTTP Error: {
+  "error": {
+    "code": 403,
+    "message": "Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent are blocked.",
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "API_KEY_SERVICE_BLOCKED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "consumer": "projects/639866775504",
+          "methodName": "google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent",
+          "service": "generativelanguage.googleapis.com",
+          "apiName": "generativelanguage.googleapis.com"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent are blocked."
+      }
+    ]
+  }
+}
+
+[2025-12-05T20:25:23.268529] Starting Gemini request...
+[2025-12-05T20:25:23.268529] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw
+[2025-12-05T20:25:23.706604] Response received. Status: 403
+[2025-12-05T20:25:23.706604] HTTP Error: {
+  "error": {
+    "code": 403,
+    "message": "Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent are blocked.",
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "API_KEY_SERVICE_BLOCKED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "service": "generativelanguage.googleapis.com",
+          "consumer": "projects/639866775504",
+          "apiName": "generativelanguage.googleapis.com",
+          "methodName": "google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent are blocked."
+      }
+    ]
+  }
+}
+

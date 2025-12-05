@@ -4,10 +4,10 @@
         "gemini": {
             "api_key": "AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw",
             "models": [
-                "models/gemini-3-pro-preview",
-                "models/gemini-2.5-flash-preview-09-2025"
+                "gemini-3-pro-preview",
+                "gemini-2.5-flash-preview-09-2025"
             ],
-            "selected_model": "models/gemini-2.5-flash-preview-09-2025"
+            "selected_model": "gemini-2.5-flash-preview-09-2025"
         },
         "deepseek": {
             "api_key": "sk-3e462fadc923446095c6fc0cfdd30913",
@@ -15,7 +15,7 @@
                 "deepseek-chat",
                 "deepseek-reasoner"
             ],
-            "selected_model": "deepseek-reasoner"
+            "selected_model": "deepseek-chat"
         }
     }
 }

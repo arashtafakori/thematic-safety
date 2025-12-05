@@ -126,6 +126,12 @@ class GeminiService:
 
     def _build_endpoint(self) -> str:
         model = self.model or self.DEFAULT_MODEL
+        # Accept both plain IDs like "gemini-2.0-flash" and full IDs like "models/gemini-2.0-flash"
+        if model.startswith("models/"):
+            model_id = model.split("/", 1)[1]
+        else:
+            model_id = model
+
         # Generative Language API style endpoint (no project/location, just API key)
-        return f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={self.api_key}"
+        return f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={self.api_key}"
 
