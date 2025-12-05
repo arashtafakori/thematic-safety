@@ -1,8 +1,19 @@
 {
-    "projectId": "gen-lang-client-0342535811",
-    "location": "us-central1",
-    "geminiModel": "gemini-3-pro-preview",
-    "serviceAccount": {
-        "jsonPath": "./files/google-service-account.json"
+    "selected_provider": "gemini",
+    "providers": {
+        "gemini": {
+            "api_key": "dddddddddddddddddddddddddd",
+            "models": [
+                "ddd"
+            ],
+            "selected_model": "ddd"
+        },
+        "deepseek": {
+            "api_key": "dddd",
+            "models": [
+                "deepseek-chat"
+            ],
+            "selected_model": "deepseek-chat"
+        }
     }
 }

@@ -1,41 +1,56 @@
 import json
-import os
-import shutil
 from pathlib import Path
 import tkinter as tk
-from tkinter import filedialog, messagebox
+from tkinter import messagebox, simpledialog
 
 
 class SettingsFrame(tk.Frame):
-    """Settings UI that lets the user configure Gemini/Vertex AI credentials."""
+    """Settings UI that lets the user configure Gemini/Deepseek via API keys and models."""
 
     def __init__(self, parent):
         super().__init__(parent, bg="#ffffff")
 
         self.project_root = Path(__file__).resolve().parent.parent
         self.settings_path = self.project_root / "settings.json"
-        self.files_dir = self.project_root / "files"
-        self.files_dir.mkdir(exist_ok=True)
-        self.service_account_dest = self.files_dir / "google-service-account.json"
 
+        # In-memory settings dictionary
         self.settings = self._load_settings()
-        self.project_id_var = tk.StringVar(value=self.settings.get("projectId", ""))
-        self.location_var = tk.StringVar(value=self.settings.get("location", "us-central1"))
-        self.gemini_model_var = tk.StringVar(value=self.settings.get("geminiModel", "gemini-3-pro-preview"))
-        self.service_account_status = tk.StringVar(value=self._get_service_account_status())
+
+        # UI state
+        self.provider_var = tk.StringVar(value=self.settings.get("selected_provider", "gemini"))
+        self.api_key_var = tk.StringVar()
+
+        # Will be created in _create_widgets
+        self.models_listbox: tk.Listbox | None = None
+        self._current_provider_key = self.provider_var.get()
 
         self._create_widgets()
+        self._refresh_provider_fields()
+
+    # ------------------------------------------------------------------ #
+    # Settings load/save helpers
+    # ------------------------------------------------------------------ #
+    def _default_settings(self):
+        """Return default settings structure for both providers."""
+        return {
+            "selected_provider": "gemini",
+            "providers": {
+                "gemini": {
+                    "api_key": "",
+                    "models": ["gemini-3-pro-preview"],
+                    "selected_model": "gemini-3-pro-preview",
+                },
+                "deepseek": {
+                    "api_key": "",
+                    "models": ["deepseek-chat"],
+                    "selected_model": "deepseek-chat",
+                },
+            },
+        }
 
     def _load_settings(self):
         """Return settings.json content or defaults if the file does not exist yet."""
-        default_settings = {
-            "projectId": "",
-            "location": "us-central1",
-            "geminiModel": "gemini-3-pro-preview",
-            "serviceAccount": {
-                "jsonPath": "./files/google-service-account.json"
-            },
-        }
+        default_settings = self._default_settings()
 
         if not self.settings_path.exists():
             return default_settings
@@ -47,71 +62,161 @@ class SettingsFrame(tk.Frame):
             messagebox.showwarning("Settings", "Unable to read settings.json. Using defaults.")
             return default_settings
 
-        merged = {
-            "projectId": data.get("projectId", default_settings["projectId"]),
-            "location": data.get("location", default_settings["location"]),
-            "geminiModel": data.get("geminiModel", default_settings["geminiModel"]),
-            "serviceAccount": default_settings["serviceAccount"].copy(),
-        }
+        # If this is the legacy structure (projectId, geminiModel, serviceAccount, ...)
+        if "providers" not in data:
+            migrated = self._default_settings()
+            gemini_model = data.get("geminiModel", "gemini-3-pro-preview")
+            migrated["providers"]["gemini"]["models"] = [gemini_model]
+            migrated["providers"]["gemini"]["selected_model"] = gemini_model
+            return migrated
 
-        if isinstance(data.get("serviceAccount"), dict):
-            merged["serviceAccount"].update(data["serviceAccount"])
+        # Merge with defaults to ensure all keys exist
+        merged = self._default_settings()
+        providers_in = data.get("providers", {})
+
+        for key, cfg in merged["providers"].items():
+            incoming = providers_in.get(key, {})
+            if isinstance(incoming, dict):
+                cfg["api_key"] = incoming.get("api_key", cfg["api_key"])
+
+                models = incoming.get("models")
+                if isinstance(models, list) and models:
+                    cfg["models"] = [str(m).strip() for m in models if str(m).strip()]
+
+                selected_model = incoming.get("selected_model")
+                if isinstance(selected_model, str) and selected_model.strip():
+                    cfg["selected_model"] = selected_model.strip()
+                    if cfg["selected_model"] not in cfg["models"]:
+                        cfg["models"].append(cfg["selected_model"])
+
+        selected_provider = data.get("selected_provider", merged["selected_provider"])
+        if selected_provider in merged["providers"]:
+            merged["selected_provider"] = selected_provider
 
         return merged
 
+    def _save_current_provider_state_to_settings(self):
+        """Capture the current UI fields into self.settings for the active provider."""
+        if self.models_listbox is None:
+            return
+
+        provider_key = self._current_provider_key
+        if provider_key not in self.settings.get("providers", {}):
+            return
+
+        models = list(self.models_listbox.get(0, "end"))
+        selected_indices = self.models_listbox.curselection()
+        selected_model = ""
+        if selected_indices:
+            selected_model = models[selected_indices[0]]
+        elif models:
+            selected_model = models[0]
+
+        provider_cfg = self.settings["providers"][provider_key]
+        provider_cfg["api_key"] = self.api_key_var.get().strip()
+        provider_cfg["models"] = models
+        provider_cfg["selected_model"] = selected_model
+
+    # ------------------------------------------------------------------ #
+    # UI building and interaction
+    # ------------------------------------------------------------------ #
     def _create_widgets(self):
         """Create and arrange widgets in the settings frame."""
         tk.Label(
             self,
-            text="Gemini / Vertex AI Settings",
+            text="LLM Provider Settings",
             font=("Arial", 14, "bold"),
             bg="#ffffff",
         ).pack(pady=(10, 20))
 
-        form_frame = tk.Frame(self, bg="#ffffff")
-        form_frame.pack(fill="x", padx=20)
+        # Provider selection
+        provider_frame = tk.Frame(self, bg="#ffffff")
+        provider_frame.pack(fill="x", padx=20)
 
-        # Project ID
-        tk.Label(form_frame, text="Project ID", bg="#ffffff", anchor="w").grid(row=0, column=0, sticky="w")
-        project_entry = tk.Entry(form_frame, textvariable=self.project_id_var)
-        project_entry.grid(row=0, column=1, sticky="ew", padx=(10, 0))
-
-        # Location
-        tk.Label(form_frame, text="Location", bg="#ffffff", anchor="w").grid(row=1, column=0, sticky="w", pady=(10, 0))
-        location_entry = tk.Entry(form_frame, textvariable=self.location_var)
-        location_entry.grid(row=1, column=1, sticky="ew", padx=(10, 0), pady=(10, 0))
-
-        # Gemini model
-        tk.Label(form_frame, text="Gemini model", bg="#ffffff", anchor="w").grid(
-            row=2, column=0, sticky="w", pady=(10, 0)
-        )
-        gemini_model_entry = tk.Entry(form_frame, textvariable=self.gemini_model_var)
-        gemini_model_entry.grid(row=2, column=1, sticky="ew", padx=(10, 0), pady=(10, 0))
-
-        form_frame.columnconfigure(1, weight=1)
-
-        # Service account upload
-        file_frame = tk.Frame(self, bg="#ffffff")
-        file_frame.pack(fill="x", padx=20, pady=(20, 10))
-
-        tk.Label(file_frame, text="Google service account JSON", bg="#ffffff", anchor="w").grid(
+        tk.Label(provider_frame, text="Provider", bg="#ffffff", anchor="w").grid(
             row=0, column=0, sticky="w"
         )
+
+        gemini_radio = tk.Radiobutton(
+            provider_frame,
+            text="Gemini",
+            variable=self.provider_var,
+            value="gemini",
+            bg="#ffffff",
+            anchor="w",
+            command=self._on_provider_change,
+        )
+        gemini_radio.grid(row=0, column=1, sticky="w", padx=(10, 0))
+
+        deepseek_radio = tk.Radiobutton(
+            provider_frame,
+            text="Deepseek",
+            variable=self.provider_var,
+            value="deepseek",
+            bg="#ffffff",
+            anchor="w",
+            command=self._on_provider_change,
+        )
+        deepseek_radio.grid(row=0, column=2, sticky="w", padx=(10, 0))
+
+        # API key input
+        api_frame = tk.Frame(self, bg="#ffffff")
+        api_frame.pack(fill="x", padx=20, pady=(15, 0))
+
+        tk.Label(api_frame, text="API key", bg="#ffffff", anchor="w").grid(
+            row=0, column=0, sticky="w"
+        )
+        api_entry = tk.Entry(api_frame, textvariable=self.api_key_var, show="*")
+        api_entry.grid(row=0, column=1, sticky="ew", padx=(10, 0))
+        api_frame.columnconfigure(1, weight=1)
+
+        # Models list
+        models_frame = tk.Frame(self, bg="#ffffff")
+        models_frame.pack(fill="both", expand=True, padx=20, pady=(20, 10))
+
+        tk.Label(models_frame, text="Models", bg="#ffffff", anchor="w").grid(
+            row=0, column=0, sticky="w"
+        )
+
+        list_frame = tk.Frame(models_frame, bg="#ffffff")
+        list_frame.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(5, 0))
+
+        self.models_listbox = tk.Listbox(list_frame, height=6)
+        self.models_listbox.pack(side="left", fill="both", expand=True)
+
+        scrollbar = tk.Scrollbar(list_frame, orient="vertical", command=self.models_listbox.yview)
+        scrollbar.pack(side="right", fill="y")
+        self.models_listbox.configure(yscrollcommand=scrollbar.set)
+
+        # Model list buttons
+        buttons_frame = tk.Frame(models_frame, bg="#ffffff")
+        buttons_frame.grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 0))
+
         tk.Button(
-            file_frame,
-            text="Select JSON file",
-            command=self.select_service_account_file,
+            buttons_frame,
+            text="Add model",
+            command=self._add_model,
             bg="#4CAF50",
             fg="white",
-        ).grid(row=0, column=1, padx=(10, 0))
-        tk.Label(
-            file_frame,
-            textvariable=self.service_account_status,
-            bg="#ffffff",
-            fg="#555555",
-            wraplength=320,
-            justify="left",
-        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(5, 0))
+        ).pack(side="left")
+
+        tk.Button(
+            buttons_frame,
+            text="Edit model",
+            command=self._edit_model,
+            bg="#FFC107",
+            fg="black",
+        ).pack(side="left", padx=(10, 0))
+
+        tk.Button(
+            buttons_frame,
+            text="Delete model",
+            command=self._delete_model,
+            bg="#F44336",
+            fg="white",
+        ).pack(side="left", padx=(10, 0))
+
+        models_frame.columnconfigure(0, weight=1)
 
         # Save button
         tk.Button(
@@ -123,71 +228,117 @@ class SettingsFrame(tk.Frame):
             font=("Arial", 11),
         ).pack(pady=20)
 
-    def select_service_account_file(self):
-        """Copy the selected service account JSON into the files directory."""
-        file_path = filedialog.askopenfilename(
-            title="Select Service Account JSON",
-            filetypes=[("JSON files", "*.json"), ("All files", "*.*")],
+    def _on_provider_change(self):
+        """Handle switching between Gemini and Deepseek."""
+        # Persist current provider values before switching
+        self._save_current_provider_state_to_settings()
+        self._current_provider_key = self.provider_var.get()
+        self._refresh_provider_fields()
+
+    def _refresh_provider_fields(self):
+        """Update API key and models list for the active provider."""
+        provider_key = self.provider_var.get()
+        providers = self.settings.get("providers", {})
+        provider_cfg = providers.get(provider_key, {})
+
+        self.api_key_var.set(provider_cfg.get("api_key", ""))
+
+        if self.models_listbox is None:
+            return
+
+        models = provider_cfg.get("models", [])
+        self.models_listbox.delete(0, "end")
+        for model in models:
+            self.models_listbox.insert("end", model)
+
+        selected_model = provider_cfg.get("selected_model")
+        if selected_model and selected_model in models:
+            index = models.index(selected_model)
+            self.models_listbox.selection_clear(0, "end")
+            self.models_listbox.selection_set(index)
+            self.models_listbox.see(index)
+
+    # ------------------------------------------------------------------ #
+    # Model list operations
+    # ------------------------------------------------------------------ #
+    def _add_model(self):
+        """Add a new model name to the current provider."""
+        new_model = simpledialog.askstring("Add model", "Enter model name:", parent=self)
+        if not new_model:
+            return
+
+        new_model = new_model.strip()
+        if not new_model:
+            return
+
+        if self.models_listbox is None:
+            return
+
+        existing = list(self.models_listbox.get(0, "end"))
+        if new_model in existing:
+            messagebox.showinfo("Models", "This model is already in the list.")
+            return
+
+        self.models_listbox.insert("end", new_model)
+
+    def _edit_model(self):
+        """Edit the selected model name."""
+        if self.models_listbox is None:
+            return
+
+        selection = self.models_listbox.curselection()
+        if not selection:
+            messagebox.showwarning("Models", "Please select a model to edit.")
+            return
+
+        index = selection[0]
+        current_value = self.models_listbox.get(index)
+        new_value = simpledialog.askstring(
+            "Edit model",
+            "Edit model name:",
+            initialvalue=current_value,
+            parent=self,
         )
-
-        if not file_path:
+        if not new_value:
             return
 
-        try:
-            shutil.copyfile(file_path, self.service_account_dest)
-            self.service_account_status.set(f"Copied to {self._relative_service_account_path()}")
-            messagebox.showinfo("Settings", "Service account file saved.")
-        except OSError as exc:
-            messagebox.showerror("Settings", f"Unable to copy JSON file:\n{exc}")
+        new_value = new_value.strip()
+        if not new_value:
+            return
 
+        self.models_listbox.delete(index)
+        self.models_listbox.insert(index, new_value)
+        self.models_listbox.selection_set(index)
+
+    def _delete_model(self):
+        """Delete the selected model from the list."""
+        if self.models_listbox is None:
+            return
+
+        selection = self.models_listbox.curselection()
+        if not selection:
+            messagebox.showwarning("Models", "Please select a model to delete.")
+            return
+
+        index = selection[0]
+        self.models_listbox.delete(index)
+
+    # ------------------------------------------------------------------ #
+    # Save
+    # ------------------------------------------------------------------ #
     def save_settings(self):
-        """Validate inputs and persist the settings."""
-        project_id = self.project_id_var.get().strip()
-        location = self.location_var.get().strip()
-        gemini_model = self.gemini_model_var.get().strip()
-        json_path = self._relative_service_account_path()
+        """Persist the current settings to settings.json."""
+        # Save currently active provider state
+        self._save_current_provider_state_to_settings()
 
-        if not project_id:
-            messagebox.showwarning("Settings", "Project ID is required.")
-            return
-
-        if not location:
-            messagebox.showwarning("Settings", "Location is required.")
-            return
-
-        if not gemini_model:
-            messagebox.showwarning("Settings", "Gemini model is required.")
-            return
-
-        if not self.service_account_dest.exists():
-            messagebox.showwarning(
-                "Settings",
-                "Please select and save a Google service account JSON file before saving settings.",
-            )
-            return
-
-        data = {
-            "projectId": project_id,
-            "location": location,
-            "geminiModel": gemini_model,
-            "serviceAccount": {"jsonPath": json_path},
-        }
+        # Remember which provider user has selected
+        provider_key = self.provider_var.get()
+        if provider_key in self.settings.get("providers", {}):
+            self.settings["selected_provider"] = provider_key
 
         try:
             with self.settings_path.open("w", encoding="utf-8") as f:
-                json.dump(data, f, indent=4)
-            self.settings = data
+                json.dump(self.settings, f, indent=4)
             messagebox.showinfo("Settings", "Settings saved successfully.")
         except OSError as exc:
             messagebox.showerror("Settings", f"Unable to save settings:\n{exc}")
-
-    def _relative_service_account_path(self):
-        """Return the relative path written to settings.json."""
-        # Store path relative to project root for portability
-        return f"./{self.service_account_dest.relative_to(self.project_root).as_posix()}"
-
-    def _get_service_account_status(self):
-        """Human-friendly status string for the service account file."""
-        if self.service_account_dest.exists():
-            return f"Using {self._relative_service_account_path()}"
-        return "No service account file selected yet."
