@@ -11,3 +11,15 @@
   }
 }
 
+[2025-12-05T19:47:41.208745] Starting Gemini request...
+[2025-12-05T19:47:41.209665] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/models/gemini-2.5-flash-preview-09-2025:generateContent?key=AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw
+[2025-12-05T19:47:41.692057] Response received. Status: 404
+[2025-12-05T19:47:41.693258] HTTP Error: 
+[2025-12-05T19:53:25.126558] Starting Gemini request...
+[2025-12-05T19:53:25.127546] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/models/gemini-2.5-flash-preview-09-2025:generateContent?key=AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw
+[2025-12-05T19:53:25.602417] Response received. Status: 404
+[2025-12-05T19:53:25.603414] HTTP Error: 
+[2025-12-05T20:01:43.747805] Starting Gemini request...
+[2025-12-05T20:01:43.748801] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/models/gemini-2.5-flash-preview-09-2025:generateContent?key=AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw
+[2025-12-05T20:01:44.248705] Response received. Status: 404
+[2025-12-05T20:01:44.248705] HTTP Error: 

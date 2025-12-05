@@ -10,6 +10,9 @@ from services.deepseek_service import DeepseekService
 
 
 class ChatPanel(tk.Frame):
+    SEND_ICON = "\u27A4"  # ➤
+    STOP_ICON = "\u25A0"  # ■
+
     """
     Reusable chat component that talks to an LLM service.
 
@@ -42,6 +45,11 @@ class ChatPanel(tk.Frame):
         self._current_provider_key: Optional[str] = None
 
         self.request_in_progress = False
+        self._request_thread: Optional[threading.Thread] = None
+        self._active_request_id: Optional[int] = None
+        self._request_counter = 0
+        self._cancelled_requests: set[int] = set()
+        self._last_prompt = ""
 
         self.messages_text: Optional[tk.Text] = None
         self.prompt_entry: Optional[tk.Entry] = None
@@ -148,36 +156,69 @@ class ChatPanel(tk.Frame):
     # UI
     # ------------------------------------------------------------------ #
     def _build_ui(self):
-        header = tk.Label(
-            self,
+        header_frame = tk.Frame(self, bg="#f5f3ff")
+        header_frame.pack(fill="x", padx=10, pady=(10, 5))
+
+        header_label = tk.Label(
+            header_frame,
             text=self._title,
             font=("Arial", 12, "bold"),
             bg="#f5f3ff",
         )
-        header.pack(pady=(10, 5))
+        header_label.pack(side="left")
 
-        # Messages area
+        clear_button = tk.Button(
+            header_frame,
+            text="🗑",
+            command=self._clear_messages,
+            bg="#f5f3ff",
+            fg="#333333",
+            relief="flat",
+            font=("Arial", 12),
+        )
+        clear_button.pack(side="right")
+
+        # Messages area with scrollbar
+        messages_frame = tk.Frame(self, bg="#f5f3ff")
+        messages_frame.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+
         self.messages_text = tk.Text(
-            self,
+            messages_frame,
             wrap="word",
             bg="#ffffff",
             fg="#333333",
             state="disabled",
             height=15,
         )
-        self.messages_text.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+        self.messages_text.pack(side="left", fill="both", expand=True)
+
+        messages_scrollbar = ttk.Scrollbar(messages_frame, orient="vertical", command=self.messages_text.yview)
+        messages_scrollbar.pack(side="right", fill="y")
+        self.messages_text.configure(yscrollcommand=messages_scrollbar.set)
 
         # Input area
         input_frame = tk.Frame(self, bg="#f5f3ff")
         input_frame.pack(fill="x", padx=10, pady=(0, 6))
 
-        self.prompt_entry = tk.Entry(input_frame)
-        self.prompt_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        # Frame for Text widget and Scrollbar
+        text_frame = tk.Frame(input_frame)
+        text_frame.pack(fill="both", expand=True)
+
+        self.prompt_entry = tk.Text(text_frame, height=10, wrap="word")
+        self.prompt_entry.pack(side="left", fill="both", expand=True)
         self.prompt_entry.bind("<Return>", self.send_prompt)
 
+        scrollbar = ttk.Scrollbar(text_frame, orient="vertical", command=self.prompt_entry.yview)
+        scrollbar.pack(side="right", fill="y")
+        self.prompt_entry.configure(yscrollcommand=scrollbar.set)
+
+        # Send button under the prompt input
+        send_frame = tk.Frame(self, bg="#f5f3ff")
+        send_frame.pack(fill="x", padx=10, pady=(0, 8))
+
         self.send_button = tk.Button(
-            input_frame,
-            text="Send",
+            send_frame,
+            text=self.SEND_ICON,
             command=self.send_prompt,
             bg="#4CAF50",
             fg="white",
@@ -259,26 +300,62 @@ class ChatPanel(tk.Frame):
     # Interaction
     # ------------------------------------------------------------------ #
     def send_prompt(self, event=None):
-        """Handle sending a prompt to the AI agent."""
-        if self.prompt_entry is None:
-            return
-
-        prompt = self.prompt_entry.get().strip()
-        if not prompt:
-            return
-
+        """Handle clicking the send/stop button or pressing Enter."""
         if self.request_in_progress:
-            return
+            self._cancel_request()
+            return "break"
 
+        return self._start_prompt_request()
+
+    def _start_prompt_request(self):
+        if self.prompt_entry is None:
+            return "break"
+
+        prompt = self.prompt_entry.get("1.0", "end-1c").strip()
+        if not prompt:
+            return "break"
+
+        self._last_prompt = prompt
         self._append_message("You", prompt)
-        self.prompt_entry.delete(0, "end")
+        self.prompt_entry.delete("1.0", "end")
 
         self.request_in_progress = True
-        if self.send_button is not None:
-            self.send_button.config(state="disabled", text="Sending...")
+        self._request_counter += 1
+        request_id = self._request_counter
+        self._active_request_id = request_id
+        self._set_send_button_mode("stop")
 
-        thread = threading.Thread(target=self._run_prompt, args=(prompt,), daemon=True)
+        thread = threading.Thread(target=self._run_prompt, args=(prompt, request_id), daemon=True)
+        self._request_thread = thread
         thread.start()
+
+        return "break"
+
+    def _cancel_request(self):
+        if not self.request_in_progress:
+            return
+
+        if self._active_request_id is not None:
+            self._cancelled_requests.add(self._active_request_id)
+
+        self.request_in_progress = False
+        self._active_request_id = None
+        self._set_send_button_mode("send")
+
+        if self.prompt_entry is not None:
+            self.prompt_entry.delete("1.0", "end")
+            self.prompt_entry.insert("1.0", self._last_prompt)
+
+        self._append_message("System", "Request canceled.")
+
+    def _set_send_button_mode(self, mode: str):
+        if self.send_button is None:
+            return
+
+        if mode == "stop":
+            self.send_button.config(text=self.STOP_ICON, bg="#F44336")
+        else:
+            self.send_button.config(text=self.SEND_ICON, bg="#4CAF50")
 
     def _append_message(self, author: str, message: str):
         """Append a message to the chat history."""
@@ -317,7 +394,7 @@ class ChatPanel(tk.Frame):
 
             self._service = service_cls(settings_path=str(self.settings_path), **kwargs)
 
-    def _run_prompt(self, prompt: str):
+    def _run_prompt(self, prompt: str, request_id: int):
         """Execute the LLM call in a worker thread."""
         provider_key = self.provider_var.get() or "gemini"
         model_name = (self.model_var.get() or "").strip()
@@ -330,12 +407,19 @@ class ChatPanel(tk.Frame):
             if self._service is None:
                 raise RuntimeError("LLM service is not available.")
 
-            # Both GeminiService and DeepseekService expose `generate_content(prompt, ...)`
             response = self._service.generate_content(prompt)
             text = self._extract_response_text(response)
-            self.after(0, lambda: self._handle_ai_response(text))
+
+            if request_id in self._cancelled_requests:
+                self._cancelled_requests.discard(request_id)
+                return
+
+            self.after(0, lambda: self._handle_ai_response(text, False, request_id))
         except Exception as exc:  # noqa: BLE001
-            self.after(0, lambda: self._handle_ai_response(str(exc), is_error=True))
+            if request_id in self._cancelled_requests:
+                self._cancelled_requests.discard(request_id)
+                return
+            self.after(0, lambda: self._handle_ai_response(str(exc), is_error=True, request_id=request_id))
 
     def _extract_response_text(self, response):
         """
@@ -371,11 +455,17 @@ class ChatPanel(tk.Frame):
 
         return "Unable to parse AI response."
 
-    def _handle_ai_response(self, text: str, is_error: bool = False):
+    def _handle_ai_response(self, text: str, is_error: bool = False, request_id: Optional[int] = None):
         """Update UI with the AI response and reset state."""
+        if request_id is not None and request_id in self._cancelled_requests:
+            self._cancelled_requests.discard(request_id)
+            return
+
         self.request_in_progress = False
-        if self.send_button is not None:
-            self.send_button.config(state="normal", text="Send")
+        if self._active_request_id == request_id:
+            self._active_request_id = None
+        self._set_send_button_mode("send")
+        self._request_thread = None
 
         author = "AI"
         if is_error:
@@ -383,4 +473,11 @@ class ChatPanel(tk.Frame):
             messagebox.showerror("AI Agent", text)
 
         self._append_message(author, text)
+
+    def _clear_messages(self):
+        if self.messages_text is None:
+            return
+        self.messages_text.configure(state="normal")
+        self.messages_text.delete("1.0", "end")
+        self.messages_text.configure(state="disabled")
 
