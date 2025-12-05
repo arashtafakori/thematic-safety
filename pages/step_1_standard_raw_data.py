@@ -1,8 +1,7 @@
-import threading
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
-from services.gemini_service import GeminiService
+from .chat import ChatPanel
 
 
 class RawDataFrame(tk.Frame):
@@ -11,8 +10,7 @@ class RawDataFrame(tk.Frame):
         self.data = data
         self.chat_visible = False
         self.chat_built = False
-        self.request_in_progress = False
-        self.gemini_service = None
+        self.chat_panel: ChatPanel | None = None
         self.create_widgets()
 
     def create_widgets(self):
@@ -102,20 +100,13 @@ class RawDataFrame(tk.Frame):
         )
         summary_label.pack(anchor="w")
 
-        # Prepare chat panel but don't show yet
-        self.chat_panel = tk.Frame(
-            self.content_container,
-            bg="#f5f3ff",
-            width=280,
-            relief="groove",
-            borderwidth=1,
-        )
-        self.chat_panel.pack_propagate(False)
+        # Chat panel will be created lazily when first opened
 
     def toggle_chat_panel(self):
         """Show or hide the AI agent panel."""
         if self.chat_visible:
-            self.chat_panel.pack_forget()
+            if self.chat_panel is not None:
+                self.chat_panel.pack_forget()
             self.ai_button.config(text="AI Agent")
             self.chat_visible = False
             return
@@ -123,120 +114,13 @@ class RawDataFrame(tk.Frame):
         if not self.chat_built:
             self._build_chat_panel()
 
-        self.chat_panel.pack(side="right", fill="y", padx=(10, 0))
+        if self.chat_panel is not None:
+            self.chat_panel.pack(side="right", fill="y", padx=(10, 0))
         self.ai_button.config(text="Close AI Agent")
         self.chat_visible = True
 
     def _build_chat_panel(self):
         """Create the chat UI once."""
-        header = tk.Label(
-            self.chat_panel,
-            text="AI Agent",
-            font=("Arial", 12, "bold"),
-            bg="#f5f3ff",
-        )
-        header.pack(pady=(10, 5))
-
-        # Messages area
-        self.messages_text = tk.Text(
-            self.chat_panel,
-            wrap="word",
-            bg="#ffffff",
-            fg="#333333",
-            state="disabled",
-            height=15,
-        )
-        self.messages_text.pack(fill="both", expand=True, padx=10, pady=(0, 10))
-
-        # Input area
-        input_frame = tk.Frame(self.chat_panel, bg="#f5f3ff")
-        input_frame.pack(fill="x", padx=10, pady=(0, 10))
-
-        self.prompt_entry = tk.Entry(input_frame)
-        self.prompt_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
-        self.prompt_entry.bind("<Return>", self.send_prompt)
-
-        send_button = tk.Button(
-            input_frame,
-            text="Send",
-            command=self.send_prompt,
-            bg="#4CAF50",
-            fg="white",
-        )
-        send_button.pack(side="right")
-        self.send_button = send_button
-
+        if self.chat_panel is None:
+            self.chat_panel = ChatPanel(self.content_container)
         self.chat_built = True
-
-    def send_prompt(self, event=None):
-        """Handle sending a prompt to the AI agent (placeholder implementation)."""
-        prompt = self.prompt_entry.get().strip()
-        if not prompt:
-            return
-
-        if self.request_in_progress:
-            return
-
-        self._append_message("You", prompt)
-        self.prompt_entry.delete(0, "end")
-
-        self.request_in_progress = True
-        if hasattr(self, "send_button"):
-            self.send_button.config(state="disabled", text="Sending...")
-
-        thread = threading.Thread(target=self._run_gemini_prompt, args=(prompt,), daemon=True)
-        thread.start()
-
-    def _append_message(self, author: str, message: str):
-        """Append a message to the chat history."""
-        if not hasattr(self, "messages_text"):
-            return
-
-        self.messages_text.configure(state="normal")
-        self.messages_text.insert("end", f"{author}: {message}\n\n")
-        self.messages_text.see("end")
-        self.messages_text.configure(state="disabled")
-
-    def _run_gemini_prompt(self, prompt: str):
-        """Execute the Gemini call in a worker thread."""
-        try:
-            self._ensure_gemini_service()
-            response = self.gemini_service.generate_content(prompt)
-            text = self._extract_response_text(response)
-            self.after(0, lambda: self._handle_ai_response(text))
-        except Exception as exc:
-            self.after(0, lambda: self._handle_ai_response(str(exc), is_error=True))
-
-    def _ensure_gemini_service(self):
-        """Instantiate the Gemini service if needed."""
-        if self.gemini_service is None:
-            self.gemini_service = GeminiService()
-
-    def _extract_response_text(self, response):
-        """Safely extract plain text from the Gemini response payload."""
-        try:
-            candidates = response.get("candidates", [])
-            for candidate in candidates:
-                content = candidate.get("content", {})
-                parts = content.get("parts", [])
-                texts = [part.get("text", "") for part in parts if isinstance(part, dict)]
-                combined = "\n".join(t.strip() for t in texts if t.strip())
-                if combined:
-                    return combined
-        except AttributeError:
-            pass
-
-        return "Unable to parse Gemini response."
-
-    def _handle_ai_response(self, text: str, is_error: bool = False):
-        """Update UI with the AI response and reset state."""
-        self.request_in_progress = False
-        if hasattr(self, "send_button"):
-            self.send_button.config(state="normal", text="Send")
-
-        author = "AI"
-        if is_error:
-            author = "AI (error)"
-            messagebox.showerror("AI Agent", text)
-
-        self._append_message(author, text)

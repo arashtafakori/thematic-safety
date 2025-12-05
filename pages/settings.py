@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 import tkinter as tk
-from tkinter import messagebox, simpledialog
+from tkinter import messagebox, simpledialog, ttk
 
 
 class SettingsFrame(tk.Frame):
@@ -16,16 +16,13 @@ class SettingsFrame(tk.Frame):
         # In-memory settings dictionary
         self.settings = self._load_settings()
 
-        # UI state
-        self.provider_var = tk.StringVar(value=self.settings.get("selected_provider", "gemini"))
-        self.api_key_var = tk.StringVar()
+        # Per-provider widgets, e.g. {"gemini": {"api_key_var":..., "listbox":...}}
+        self.provider_widgets = {}
 
-        # Will be created in _create_widgets
-        self.models_listbox: tk.Listbox | None = None
-        self._current_provider_key = self.provider_var.get()
+        self.notebook: ttk.Notebook | None = None
 
         self._create_widgets()
-        self._refresh_provider_fields()
+        self._populate_all_tabs_from_settings()
 
     # ------------------------------------------------------------------ #
     # Settings load/save helpers
@@ -37,8 +34,8 @@ class SettingsFrame(tk.Frame):
             "providers": {
                 "gemini": {
                     "api_key": "",
-                    "models": ["gemini-3-pro-preview"],
-                    "selected_model": "gemini-3-pro-preview",
+                    "models": ["gemini-1.5-flash"],
+                    "selected_model": "gemini-1.5-flash",
                 },
                 "deepseek": {
                     "api_key": "",
@@ -65,7 +62,7 @@ class SettingsFrame(tk.Frame):
         # If this is the legacy structure (projectId, geminiModel, serviceAccount, ...)
         if "providers" not in data:
             migrated = self._default_settings()
-            gemini_model = data.get("geminiModel", "gemini-3-pro-preview")
+            gemini_model = data.get("geminiModel", "gemini-1.0-pro")
             migrated["providers"]["gemini"]["models"] = [gemini_model]
             migrated["providers"]["gemini"]["selected_model"] = gemini_model
             return migrated
@@ -95,28 +92,6 @@ class SettingsFrame(tk.Frame):
 
         return merged
 
-    def _save_current_provider_state_to_settings(self):
-        """Capture the current UI fields into self.settings for the active provider."""
-        if self.models_listbox is None:
-            return
-
-        provider_key = self._current_provider_key
-        if provider_key not in self.settings.get("providers", {}):
-            return
-
-        models = list(self.models_listbox.get(0, "end"))
-        selected_indices = self.models_listbox.curselection()
-        selected_model = ""
-        if selected_indices:
-            selected_model = models[selected_indices[0]]
-        elif models:
-            selected_model = models[0]
-
-        provider_cfg = self.settings["providers"][provider_key]
-        provider_cfg["api_key"] = self.api_key_var.get().strip()
-        provider_cfg["models"] = models
-        provider_cfg["selected_model"] = selected_model
-
     # ------------------------------------------------------------------ #
     # UI building and interaction
     # ------------------------------------------------------------------ #
@@ -127,52 +102,50 @@ class SettingsFrame(tk.Frame):
             text="LLM Provider Settings",
             font=("Arial", 14, "bold"),
             bg="#ffffff",
-        ).pack(pady=(10, 20))
+        ).pack(pady=(10, 5))
 
-        # Provider selection
-        provider_frame = tk.Frame(self, bg="#ffffff")
-        provider_frame.pack(fill="x", padx=20)
+        # Create the tab container
+        self.notebook = ttk.Notebook(self)
+        self.notebook.pack(fill="both", expand=True, padx=10, pady=10)
 
-        tk.Label(provider_frame, text="Provider", bg="#ffffff", anchor="w").grid(
-            row=0, column=0, sticky="w"
-        )
+        # Create a tab for each provider
+        for provider_key in ["gemini", "deepseek"]:
+            tab_frame = tk.Frame(self.notebook, bg="#ffffff", padx=15, pady=15)
+            self.notebook.add(tab_frame, text=provider_key.capitalize(), sticky="nsew")
+            self._create_widgets_for_provider(provider_key, tab_frame)
 
-        gemini_radio = tk.Radiobutton(
-            provider_frame,
-            text="Gemini",
-            variable=self.provider_var,
-            value="gemini",
-            bg="#ffffff",
-            anchor="w",
-            command=self._on_provider_change,
-        )
-        gemini_radio.grid(row=0, column=1, sticky="w", padx=(10, 0))
+        # Set initial tab
+        initial_provider = self.settings.get("selected_provider", "gemini")
+        tab_index = 0 if initial_provider == "gemini" else 1
+        self.notebook.select(tab_index)
 
-        deepseek_radio = tk.Radiobutton(
-            provider_frame,
-            text="Deepseek",
-            variable=self.provider_var,
-            value="deepseek",
-            bg="#ffffff",
-            anchor="w",
-            command=self._on_provider_change,
-        )
-        deepseek_radio.grid(row=0, column=2, sticky="w", padx=(10, 0))
+        # Save button is outside the tabs
+        tk.Button(
+            self,
+            text="Save Settings",
+            command=self.save_settings,
+            bg="#2196F3",
+            fg="white",
+            font=("Arial", 11),
+        ).pack(pady=(0, 20))
 
+    def _create_widgets_for_provider(self, provider_key: str, parent: tk.Frame):
+        """Create the API key, models list, and buttons for a single provider tab."""
         # API key input
-        api_frame = tk.Frame(self, bg="#ffffff")
-        api_frame.pack(fill="x", padx=20, pady=(15, 0))
+        api_frame = tk.Frame(parent, bg="#ffffff")
+        api_frame.pack(fill="x")
 
         tk.Label(api_frame, text="API key", bg="#ffffff", anchor="w").grid(
             row=0, column=0, sticky="w"
         )
-        api_entry = tk.Entry(api_frame, textvariable=self.api_key_var, show="*")
+        api_key_var = tk.StringVar()
+        api_entry = tk.Entry(api_frame, textvariable=api_key_var, show="*")
         api_entry.grid(row=0, column=1, sticky="ew", padx=(10, 0))
         api_frame.columnconfigure(1, weight=1)
 
         # Models list
-        models_frame = tk.Frame(self, bg="#ffffff")
-        models_frame.pack(fill="both", expand=True, padx=20, pady=(20, 10))
+        models_frame = tk.Frame(parent, bg="#ffffff")
+        models_frame.pack(fill="both", expand=True, pady=(20, 10))
 
         tk.Label(models_frame, text="Models", bg="#ffffff", anchor="w").grid(
             row=0, column=0, sticky="w"
@@ -181,12 +154,12 @@ class SettingsFrame(tk.Frame):
         list_frame = tk.Frame(models_frame, bg="#ffffff")
         list_frame.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(5, 0))
 
-        self.models_listbox = tk.Listbox(list_frame, height=6)
-        self.models_listbox.pack(side="left", fill="both", expand=True)
+        listbox = tk.Listbox(list_frame, height=6)
+        listbox.pack(side="left", fill="both", expand=True)
 
-        scrollbar = tk.Scrollbar(list_frame, orient="vertical", command=self.models_listbox.yview)
+        scrollbar = tk.Scrollbar(list_frame, orient="vertical", command=listbox.yview)
         scrollbar.pack(side="right", fill="y")
-        self.models_listbox.configure(yscrollcommand=scrollbar.set)
+        listbox.configure(yscrollcommand=scrollbar.set)
 
         # Model list buttons
         buttons_frame = tk.Frame(models_frame, bg="#ffffff")
@@ -195,7 +168,7 @@ class SettingsFrame(tk.Frame):
         tk.Button(
             buttons_frame,
             text="Add model",
-            command=self._add_model,
+            command=lambda: self._add_model(provider_key),
             bg="#4CAF50",
             fg="white",
         ).pack(side="left")
@@ -203,7 +176,7 @@ class SettingsFrame(tk.Frame):
         tk.Button(
             buttons_frame,
             text="Edit model",
-            command=self._edit_model,
+            command=lambda: self._edit_model(provider_key),
             bg="#FFC107",
             fg="black",
         ).pack(side="left", padx=(10, 0))
@@ -211,131 +184,128 @@ class SettingsFrame(tk.Frame):
         tk.Button(
             buttons_frame,
             text="Delete model",
-            command=self._delete_model,
+            command=lambda: self._delete_model(provider_key),
             bg="#F44336",
             fg="white",
         ).pack(side="left", padx=(10, 0))
 
         models_frame.columnconfigure(0, weight=1)
+        models_frame.rowconfigure(1, weight=1)
 
-        # Save button
-        tk.Button(
-            self,
-            text="Save Settings",
-            command=self.save_settings,
-            bg="#2196F3",
-            fg="white",
-            font=("Arial", 11),
-        ).pack(pady=20)
+        # Store widgets for later access
+        self.provider_widgets[provider_key] = {
+            "api_key_var": api_key_var,
+            "listbox": listbox,
+        }
 
-    def _on_provider_change(self):
-        """Handle switching between Gemini and Deepseek."""
-        # Persist current provider values before switching
-        self._save_current_provider_state_to_settings()
-        self._current_provider_key = self.provider_var.get()
-        self._refresh_provider_fields()
+    def _populate_all_tabs_from_settings(self):
+        """Load data from self.settings into the widgets of all tabs."""
+        for provider_key, widgets in self.provider_widgets.items():
+            provider_cfg = self.settings.get("providers", {}).get(provider_key, {})
 
-    def _refresh_provider_fields(self):
-        """Update API key and models list for the active provider."""
-        provider_key = self.provider_var.get()
-        providers = self.settings.get("providers", {})
-        provider_cfg = providers.get(provider_key, {})
+            # Set API key
+            widgets["api_key_var"].set(provider_cfg.get("api_key", ""))
 
-        self.api_key_var.set(provider_cfg.get("api_key", ""))
+            # Populate models list
+            listbox = widgets["listbox"]
+            models = provider_cfg.get("models", [])
+            listbox.delete(0, "end")
+            for model in models:
+                listbox.insert("end", model)
 
-        if self.models_listbox is None:
-            return
-
-        models = provider_cfg.get("models", [])
-        self.models_listbox.delete(0, "end")
-        for model in models:
-            self.models_listbox.insert("end", model)
-
-        selected_model = provider_cfg.get("selected_model")
-        if selected_model and selected_model in models:
-            index = models.index(selected_model)
-            self.models_listbox.selection_clear(0, "end")
-            self.models_listbox.selection_set(index)
-            self.models_listbox.see(index)
+            # Set selection
+            selected_model = provider_cfg.get("selected_model")
+            if selected_model and selected_model in models:
+                index = models.index(selected_model)
+                listbox.selection_clear(0, "end")
+                listbox.selection_set(index)
+                listbox.see(index)
 
     # ------------------------------------------------------------------ #
     # Model list operations
     # ------------------------------------------------------------------ #
-    def _add_model(self):
-        """Add a new model name to the current provider."""
+    def _add_model(self, provider_key: str):
+        """Add a new model name to the specified provider."""
+        listbox = self.provider_widgets[provider_key]["listbox"]
+
         new_model = simpledialog.askstring("Add model", "Enter model name:", parent=self)
-        if not new_model:
+        if not new_model or not new_model.strip():
             return
 
         new_model = new_model.strip()
-        if not new_model:
-            return
-
-        if self.models_listbox is None:
-            return
-
-        existing = list(self.models_listbox.get(0, "end"))
-        if new_model in existing:
+        if new_model in listbox.get(0, "end"):
             messagebox.showinfo("Models", "This model is already in the list.")
             return
 
-        self.models_listbox.insert("end", new_model)
+        listbox.insert("end", new_model)
 
-    def _edit_model(self):
-        """Edit the selected model name."""
-        if self.models_listbox is None:
-            return
-
-        selection = self.models_listbox.curselection()
+    def _edit_model(self, provider_key: str):
+        """Edit the selected model name for the specified provider."""
+        listbox = self.provider_widgets[provider_key]["listbox"]
+        selection = listbox.curselection()
         if not selection:
             messagebox.showwarning("Models", "Please select a model to edit.")
             return
 
         index = selection[0]
-        current_value = self.models_listbox.get(index)
+        current_value = listbox.get(index)
         new_value = simpledialog.askstring(
             "Edit model",
             "Edit model name:",
             initialvalue=current_value,
             parent=self,
         )
-        if not new_value:
+        if not new_value or not new_value.strip():
             return
 
         new_value = new_value.strip()
-        if not new_value:
-            return
+        listbox.delete(index)
+        listbox.insert(index, new_value)
+        listbox.selection_set(index)
 
-        self.models_listbox.delete(index)
-        self.models_listbox.insert(index, new_value)
-        self.models_listbox.selection_set(index)
-
-    def _delete_model(self):
-        """Delete the selected model from the list."""
-        if self.models_listbox is None:
-            return
-
-        selection = self.models_listbox.curselection()
+    def _delete_model(self, provider_key: str):
+        """Delete the selected model for the specified provider."""
+        listbox = self.provider_widgets[provider_key]["listbox"]
+        selection = listbox.curselection()
         if not selection:
             messagebox.showwarning("Models", "Please select a model to delete.")
             return
 
-        index = selection[0]
-        self.models_listbox.delete(index)
+        listbox.delete(selection[0])
 
     # ------------------------------------------------------------------ #
     # Save
     # ------------------------------------------------------------------ #
     def save_settings(self):
-        """Persist the current settings to settings.json."""
-        # Save currently active provider state
-        self._save_current_provider_state_to_settings()
+        """Read widget values for all tabs and persist to settings.json."""
+        if self.notebook is None:
+            return
 
-        # Remember which provider user has selected
-        provider_key = self.provider_var.get()
-        if provider_key in self.settings.get("providers", {}):
-            self.settings["selected_provider"] = provider_key
+        # Get the key of the currently selected tab
+        selected_index = self.notebook.index(self.notebook.select())
+        selected_provider = "gemini" if selected_index == 0 else "deepseek"
+        self.settings["selected_provider"] = selected_provider
 
+        # Update self.settings from the widgets of all tabs
+        for provider_key, widgets in self.provider_widgets.items():
+            provider_cfg = self.settings["providers"].get(provider_key, {})
+            listbox = widgets["listbox"]
+
+            # Get models and selected model
+            models = list(listbox.get(0, "end"))
+            selected_indices = listbox.curselection()
+            selected_model = ""
+            if selected_indices:
+                selected_model = models[selected_indices[0]]
+            elif models:
+                selected_model = models[0]
+
+            # Update settings dict
+            provider_cfg["api_key"] = widgets["api_key_var"].get().strip()
+            provider_cfg["models"] = models
+            provider_cfg["selected_model"] = selected_model
+
+        # Write to file
         try:
             with self.settings_path.open("w", encoding="utf-8") as f:
                 json.dump(self.settings, f, indent=4)

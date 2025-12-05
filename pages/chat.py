@@ -1,0 +1,386 @@
+import json
+import threading
+from pathlib import Path
+import tkinter as tk
+from tkinter import messagebox, ttk
+from typing import Optional
+
+from services.gemini_service import GeminiService
+from services.deepseek_service import DeepseekService
+
+
+class ChatPanel(tk.Frame):
+    """
+    Reusable chat component that talks to an LLM service.
+
+    It lets the user choose the provider (Gemini / Deepseek) and model
+    using drop-downs that are loaded from `settings.json`.
+    """
+
+    def __init__(
+        self,
+        parent,
+        *,
+        title: str = "AI Agent",
+    ):
+        super().__init__(parent, bg="#f5f3ff", width=280, relief="groove", borderwidth=1)
+        self.pack_propagate(False)
+
+        self._title = title
+
+        # Settings
+        self.project_root = Path(__file__).resolve().parent.parent
+        self.settings_path = self.project_root / "settings.json"
+        self.settings = self._load_settings()
+
+        # Provider/model selection
+        self.provider_var = tk.StringVar(value=self.settings.get("selected_provider", "gemini"))
+        self.model_var = tk.StringVar()
+
+        # Internal service state
+        self._service: Optional[object] = None
+        self._current_provider_key: Optional[str] = None
+
+        self.request_in_progress = False
+
+        self.messages_text: Optional[tk.Text] = None
+        self.prompt_entry: Optional[tk.Entry] = None
+        self.send_button: Optional[tk.Button] = None
+        self.provider_combo: Optional[ttk.Combobox] = None
+        self.model_combo: Optional[ttk.Combobox] = None
+
+        self._build_ui()
+        self._init_provider_controls()
+
+    # ------------------------------------------------------------------ #
+    # Settings helpers
+    # ------------------------------------------------------------------ #
+    def _default_settings(self):
+        return {
+            "selected_provider": "gemini",
+            "providers": {
+                "gemini": {
+                    "api_key": "",
+                    "models": [GeminiService.DEFAULT_MODEL],
+                    "selected_model": GeminiService.DEFAULT_MODEL,
+                },
+                "deepseek": {
+                    "api_key": "",
+                    "models": [DeepseekService.DEFAULT_MODEL],
+                    "selected_model": DeepseekService.DEFAULT_MODEL,
+                },
+            },
+        }
+
+    def _load_settings(self):
+        default_settings = self._default_settings()
+
+        if not self.settings_path.exists():
+            return default_settings
+
+        try:
+            with self.settings_path.open("r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (json.JSONDecodeError, OSError):
+            messagebox.showwarning("Settings", "Unable to read settings.json. Using defaults.")
+            return default_settings
+
+        # Legacy migration: old Gemini-only format
+        if "providers" not in data:
+            migrated = self._default_settings()
+            gemini_model = data.get("geminiModel", GeminiService.DEFAULT_MODEL)
+            migrated["providers"]["gemini"]["models"] = [gemini_model]
+            migrated["providers"]["gemini"]["selected_model"] = gemini_model
+            return migrated
+
+        # Merge with defaults to ensure required keys exist
+        merged = self._default_settings()
+        providers_in = data.get("providers", {})
+
+        for key, cfg in merged["providers"].items():
+            incoming = providers_in.get(key, {})
+            if isinstance(incoming, dict):
+                cfg["api_key"] = incoming.get("api_key", cfg["api_key"])
+
+                models = incoming.get("models")
+                if isinstance(models, list) and models:
+                    cfg["models"] = [str(m).strip() for m in models if str(m).strip()]
+
+                selected_model = incoming.get("selected_model")
+                if isinstance(selected_model, str) and selected_model.strip():
+                    cfg["selected_model"] = selected_model.strip()
+                    if cfg["selected_model"] not in cfg["models"]:
+                        cfg["models"].append(cfg["selected_model"])
+
+        selected_provider = data.get("selected_provider", merged["selected_provider"])
+        if selected_provider in merged["providers"]:
+            merged["selected_provider"] = selected_provider
+
+        return merged
+
+    def _save_selection_to_settings(self, provider_key: str, model_name: str):
+        """Persist the currently selected provider and model back to settings.json."""
+        if "providers" not in self.settings:
+            self.settings["providers"] = {}
+
+        providers = self.settings["providers"]
+        if provider_key not in providers:
+            providers[provider_key] = {"api_key": "", "models": [], "selected_model": ""}
+
+        cfg = providers[provider_key]
+        if model_name:
+            if not isinstance(cfg.get("models"), list):
+                cfg["models"] = []
+            if model_name not in cfg["models"]:
+                cfg["models"].append(model_name)
+            cfg["selected_model"] = model_name
+
+        self.settings["selected_provider"] = provider_key
+
+        try:
+            with self.settings_path.open("w", encoding="utf-8") as f:
+                json.dump(self.settings, f, indent=4)
+        except OSError:
+            # Do not interrupt the chat flow if persisting settings fails.
+            pass
+
+    # ------------------------------------------------------------------ #
+    # UI
+    # ------------------------------------------------------------------ #
+    def _build_ui(self):
+        header = tk.Label(
+            self,
+            text=self._title,
+            font=("Arial", 12, "bold"),
+            bg="#f5f3ff",
+        )
+        header.pack(pady=(10, 5))
+
+        # Messages area
+        self.messages_text = tk.Text(
+            self,
+            wrap="word",
+            bg="#ffffff",
+            fg="#333333",
+            state="disabled",
+            height=15,
+        )
+        self.messages_text.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+
+        # Input area
+        input_frame = tk.Frame(self, bg="#f5f3ff")
+        input_frame.pack(fill="x", padx=10, pady=(0, 6))
+
+        self.prompt_entry = tk.Entry(input_frame)
+        self.prompt_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self.prompt_entry.bind("<Return>", self.send_prompt)
+
+        self.send_button = tk.Button(
+            input_frame,
+            text="Send",
+            command=self.send_prompt,
+            bg="#4CAF50",
+            fg="white",
+        )
+        self.send_button.pack(side="right")
+
+        # Provider / model dropdowns
+        options_frame = tk.Frame(self, bg="#f5f3ff")
+        options_frame.pack(fill="x", padx=10, pady=(0, 10))
+
+        tk.Label(options_frame, text="Provider", bg="#f5f3ff", anchor="w").grid(
+            row=0, column=0, sticky="w", pady=(0, 5)
+        )
+        self.provider_combo = ttk.Combobox(
+            options_frame,
+            textvariable=self.provider_var,
+            state="readonly",
+        )
+        self.provider_combo.grid(row=0, column=1, sticky="ew", padx=(8, 0), pady=(0, 5))
+        self.provider_combo.bind("<<ComboboxSelected>>", self._on_provider_change)
+
+        tk.Label(options_frame, text="Model", bg="#f5f3ff", anchor="w").grid(
+            row=1, column=0, sticky="w"
+        )
+        self.model_combo = ttk.Combobox(
+            options_frame,
+            textvariable=self.model_var,
+            state="readonly",
+        )
+        self.model_combo.grid(row=1, column=1, sticky="ew", padx=(8, 0))
+
+        options_frame.columnconfigure(1, weight=1)
+
+    def _init_provider_controls(self):
+        providers = self.settings.get("providers", {})
+        provider_keys = list(providers.keys()) or ["gemini"]
+
+        if self.provider_combo is not None:
+            self.provider_combo["values"] = provider_keys
+
+        selected_provider = self.settings.get("selected_provider")
+        if selected_provider not in provider_keys:
+            selected_provider = provider_keys[0]
+        self.provider_var.set(selected_provider)
+
+        self._refresh_models_for_provider()
+
+    def _refresh_models_for_provider(self):
+        providers = self.settings.get("providers", {})
+        provider_key = self.provider_var.get() or "gemini"
+        cfg = providers.get(provider_key, {})
+
+        models = cfg.get("models") or []
+        if not models:
+            if provider_key == "gemini":
+                models = [GeminiService.DEFAULT_MODEL]
+            elif provider_key == "deepseek":
+                models = [DeepseekService.DEFAULT_MODEL]
+
+        if self.model_combo is not None:
+            self.model_combo["values"] = models
+
+        selected_model = cfg.get("selected_model")
+        if selected_model not in models and models:
+            selected_model = models[0]
+
+        if selected_model:
+            self.model_var.set(selected_model)
+        else:
+            self.model_var.set("")
+
+    def _on_provider_change(self, event=None):
+        """When provider changes, refresh models list and reset service instance."""
+        self._service = None
+        self._current_provider_key = None
+        self._refresh_models_for_provider()
+
+    # ------------------------------------------------------------------ #
+    # Interaction
+    # ------------------------------------------------------------------ #
+    def send_prompt(self, event=None):
+        """Handle sending a prompt to the AI agent."""
+        if self.prompt_entry is None:
+            return
+
+        prompt = self.prompt_entry.get().strip()
+        if not prompt:
+            return
+
+        if self.request_in_progress:
+            return
+
+        self._append_message("You", prompt)
+        self.prompt_entry.delete(0, "end")
+
+        self.request_in_progress = True
+        if self.send_button is not None:
+            self.send_button.config(state="disabled", text="Sending...")
+
+        thread = threading.Thread(target=self._run_prompt, args=(prompt,), daemon=True)
+        thread.start()
+
+    def _append_message(self, author: str, message: str):
+        """Append a message to the chat history."""
+        if self.messages_text is None:
+            return
+
+        self.messages_text.configure(state="normal")
+        self.messages_text.insert("end", f"{author}: {message}\n\n")
+        self.messages_text.see("end")
+        self.messages_text.configure(state="disabled")
+
+    # ------------------------------------------------------------------ #
+    # LLM interaction
+    # ------------------------------------------------------------------ #
+    def _get_service_class(self, provider_key: str):
+        if provider_key == "gemini":
+            return GeminiService
+        if provider_key == "deepseek":
+            return DeepseekService
+        return None
+
+    def _ensure_service(self, provider_key: str, model_name: Optional[str]):
+        """Instantiate the LLM service if needed and if provider changed."""
+        if self._current_provider_key != provider_key:
+            self._service = None
+            self._current_provider_key = provider_key
+
+        if self._service is None:
+            service_cls = self._get_service_class(provider_key)
+            if service_cls is None:
+                raise ValueError(f"Unknown provider: {provider_key}")
+
+            kwargs = {}
+            if model_name:
+                kwargs["model"] = model_name
+
+            self._service = service_cls(settings_path=str(self.settings_path), **kwargs)
+
+    def _run_prompt(self, prompt: str):
+        """Execute the LLM call in a worker thread."""
+        provider_key = self.provider_var.get() or "gemini"
+        model_name = (self.model_var.get() or "").strip()
+
+        # Persist current choice to settings so other pages can reuse it
+        self._save_selection_to_settings(provider_key, model_name)
+
+        try:
+            self._ensure_service(provider_key, model_name or None)
+            if self._service is None:
+                raise RuntimeError("LLM service is not available.")
+
+            # Both GeminiService and DeepseekService expose `generate_content(prompt, ...)`
+            response = self._service.generate_content(prompt)
+            text = self._extract_response_text(response)
+            self.after(0, lambda: self._handle_ai_response(text))
+        except Exception as exc:  # noqa: BLE001
+            self.after(0, lambda: self._handle_ai_response(str(exc), is_error=True))
+
+    def _extract_response_text(self, response):
+        """
+        Safely extract plain text from common Gemini / Deepseek response payloads.
+        """
+        # Gemini-style
+        try:
+            if isinstance(response, dict):
+                candidates = response.get("candidates")
+                if isinstance(candidates, list) and candidates:
+                    for candidate in candidates:
+                        content = candidate.get("content", {})
+                        parts = content.get("parts", [])
+                        texts = [part.get("text", "") for part in parts if isinstance(part, dict)]
+                        combined = "\n".join(t.strip() for t in texts if t.strip())
+                        if combined:
+                            return combined
+        except AttributeError:
+            pass
+
+        # Deepseek / OpenAI-style
+        try:
+            if isinstance(response, dict):
+                choices = response.get("choices")
+                if isinstance(choices, list) and choices:
+                    first = choices[0] or {}
+                    message = first.get("message") or {}
+                    content = message.get("content")
+                    if isinstance(content, str) and content.strip():
+                        return content.strip()
+        except AttributeError:
+            pass
+
+        return "Unable to parse AI response."
+
+    def _handle_ai_response(self, text: str, is_error: bool = False):
+        """Update UI with the AI response and reset state."""
+        self.request_in_progress = False
+        if self.send_button is not None:
+            self.send_button.config(state="normal", text="Send")
+
+        author = "AI"
+        if is_error:
+            author = "AI (error)"
+            messagebox.showerror("AI Agent", text)
+
+        self._append_message(author, text)
+
