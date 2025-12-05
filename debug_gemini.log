@@ -1,0 +1,13 @@
+[2025-11-30T22:47:02.721302] Starting request process...
+[2025-11-30T22:47:02.722312] Refreshing access token...
+[2025-11-30T22:47:24.344764] Access token refreshed.
+[2025-11-30T22:47:24.346276] Sending POST to https://us-central1-aiplatform.googleapis.com/v1/projects/gen-lang-client-0342535811/locations/us-central1/publishers/google/models/gemini-3-pro-preview:generateContent
+[2025-11-30T22:48:15.903998] Response received. Status: 404
+[2025-11-30T22:48:15.904998] HTTP Error: {
+  "error": {
+    "code": 404,
+    "message": "Publisher Model `projects/gen-lang-client-0342535811/locations/us-central1/publishers/google/models/gemini-3-pro-preview` was not found or your project does not have access to it. Please ensure you are using a valid model version. For more information, see: https://cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions",
+    "status": "NOT_FOUND"
+  }
+}
+

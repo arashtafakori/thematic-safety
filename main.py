@@ -4,7 +4,8 @@ import pandas as pd
 import os
 from tkinter import ttk
 
-from settings import SettingsFrame
+from pages.settings import SettingsFrame
+from pages.step_1_standard_raw_data import RawDataFrame
 
 
 class ThematicApp:
@@ -100,15 +101,18 @@ class ThematicApp:
             "Phase 6- Writing Up"
         ]
 
-        self.phase_buttons = []
+        self.phase_buttons = {}
 
         for i, phase in enumerate(phases):
             button = tk.Button(phase_frame, text=phase,
                               command=lambda p=phase: self.handle_phase_click(p),
                               bg="#FF9800", fg="white", font=("Arial", 9),
-                              relief="raised", wraplength=180, justify="left")
+                              relief="raised", wraplength=180, justify="left",
+                              state="disabled")
             button.pack(fill="x", pady=2)
-            self.phase_buttons.append(button)
+            self.phase_buttons[phase] = button
+
+        self.disable_all_phase_buttons()
 
     def select_excel_file(self):
         """Handle Excel file selection"""
@@ -147,11 +151,17 @@ class ThematicApp:
                                f"Loaded {len(df)} rows of complaint data\n"
                                f"Years: {df['Year'].min()} - {df['Year'].max()}")
 
+            # Enable Phase 1 (Standard raw data) button
+            self.disable_all_phase_buttons()
+            self.enable_phase_button("Standard raw data")
+            self.update_right_panel("Standard raw data")
+
         except Exception as e:
             messagebox.showerror("Error", f"Failed to load Excel file:\n{str(e)}")
             self.excel_file_path = None
             self.excel_data = None
             self.file_path_label.config(text="No file selected")
+            self.disable_all_phase_buttons()
 
     def open_settings_window(self):
         """Show settings frame in the right panel"""
@@ -190,51 +200,36 @@ class ThematicApp:
 
     def show_raw_data(self):
         """Display raw Excel data in the right panel"""
-        if self.excel_data is None:
-            return
+        # Clear right panel before showing new data
+        for widget in self.right_frame.winfo_children():
+            if isinstance(widget, tk.Label) and widget.cget("text") not in ["Settings", "Standard raw data"]:
+                continue
+            widget.destroy()
 
-        # Create frame for data display
-        data_frame = tk.Frame(self.right_frame, bg="#ffffff")
-        data_frame.pack(fill="both", expand=True, padx=10, pady=10)
-
-        # Create Treeview for data display
-        columns = list(self.excel_data.columns)
-        tree = ttk.Treeview(data_frame, columns=columns, show="headings", height=20)
-
-        # Define headings
-        for col in columns:
-            tree.heading(col, text=col)
-            tree.column(col, width=150)
-
-        # Add data to treeview
-        for index, row in self.excel_data.iterrows():
-            tree.insert("", "end", values=list(row))
-
-        # Add scrollbar
-        scrollbar = ttk.Scrollbar(data_frame, orient="vertical", command=tree.yview)
-        tree.configure(yscrollcommand=scrollbar.set)
-
-        # Pack widgets
-        tree.pack(side="left", fill="both", expand=True)
-        scrollbar.pack(side="right", fill="y")
-
-        # Add summary info
-        summary_frame = tk.Frame(self.right_frame, bg="#ffffff")
-        summary_frame.pack(fill="x", padx=10, pady=5)
-
-        summary_text = f"Total complaints: {len(self.excel_data)} | "
-        summary_text += f"Years covered: {self.excel_data['Year'].min()} - {self.excel_data['Year'].max()} | "
-        summary_text += f"Departments: {self.excel_data['Department'].nunique()}"
-
-        summary_label = tk.Label(summary_frame, text=summary_text,
-                                font=("Arial", 10), bg="#ffffff", fg="#666")
-        summary_label.pack(anchor="w")
-
+        if self.excel_data is not None:
+            raw_data_frame = RawDataFrame(self.right_frame, self.excel_data)
+            raw_data_frame.pack(fill="both", expand=True)
+        else:
+            # Optionally, show a message when no data is loaded
+            no_data_label = tk.Label(self.right_frame, text="No data loaded. Please select a valid Excel file.",
+                                     font=("Arial", 12), bg="#ffffff")
+            no_data_label.pack(pady=20)
 
     def show_settings(self):
         """Show the settings frame in the right panel"""
         settings_frame = SettingsFrame(self.right_frame)
         settings_frame.pack(fill="both", expand=True)
+
+    def enable_phase_button(self, phase_name):
+        """Enable a specific phase button"""
+        button = self.phase_buttons.get(phase_name)
+        if button:
+            button.configure(state="normal")
+
+    def disable_all_phase_buttons(self):
+        """Disable all phase buttons (used before data is loaded)"""
+        for button in self.phase_buttons.values():
+            button.configure(state="disabled")
 
 
 def main():

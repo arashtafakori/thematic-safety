@@ -1,0 +1,8 @@
+{
+    "projectId": "gen-lang-client-0342535811",
+    "location": "us-central1",
+    "geminiModel": "gemini-3-pro-preview",
+    "serviceAccount": {
+        "jsonPath": "./files/google-service-account.json"
+    }
+}
