@@ -10,7 +10,6 @@ from typing import Any, Dict, List, Optional
 import tkinter as tk
 
 from services.deepseek_service import DeepseekService
-from services.gemini_service import GeminiService
 
 
 class PromptEditor(tk.Toplevel):
@@ -37,7 +36,7 @@ class PromptEditor(tk.Toplevel):
         self.settings_path = self.project_root / "settings.json"
         self.settings = self._load_settings()
 
-        self.provider_var = tk.StringVar(value=self.settings.get("selected_provider", "gemini"))
+        self.provider_var = tk.StringVar(value=self.settings.get("selected_provider", "deepseek"))
         self.model_var = tk.StringVar()
 
         self.provider_combo: ttk.Combobox | None = None
@@ -85,7 +84,7 @@ class PromptEditor(tk.Toplevel):
     # ------------------------------------------------------------------ #
     def _load_settings(self):
         """Load provider/model settings from settings.json with safe defaults."""
-        default = {"selected_provider": "gemini", "providers": {}}
+        default = {"selected_provider": "deepseek", "providers": {}}
 
         if not self.settings_path.exists():
             return default
@@ -105,7 +104,7 @@ class PromptEditor(tk.Toplevel):
             data["providers"] = {}
 
         if "selected_provider" not in data or not isinstance(data["selected_provider"], str):
-            data["selected_provider"] = "gemini"
+            data["selected_provider"] = "deepseek"
 
         return data
 
@@ -187,7 +186,7 @@ class PromptEditor(tk.Toplevel):
         provider_keys = list(providers.keys())
 
         if not provider_keys:
-            provider_keys = ["gemini"]
+            provider_keys = ["deepseek"]
 
         if self.provider_combo is not None:
             self.provider_combo["values"] = provider_keys
@@ -201,7 +200,7 @@ class PromptEditor(tk.Toplevel):
 
     def _refresh_models_for_provider(self):
         providers = self.settings.get("providers", {})
-        provider_key = self.provider_var.get() or "gemini"
+        provider_key = self.provider_var.get() or "deepseek"
         cfg = providers.get(provider_key, {})
 
         models = cfg.get("models") or []
@@ -227,7 +226,7 @@ class PromptEditor(tk.Toplevel):
         Reset the processed data and run the processing again on the parent page,
         while also saving the current provider/model selection.
         """
-        provider_key = self.provider_var.get() or "gemini"
+        provider_key = self.provider_var.get() or "deepseek"
         model_name = (self.model_var.get() or "").strip()
         self._save_selection_to_settings(provider_key, model_name)
 
@@ -285,7 +284,7 @@ class PromptTab(tk.Frame):
         self.settings_path = self.project_root / "settings.json"
         self.settings = self._load_settings()
 
-        self.provider_var = tk.StringVar(value=self.settings.get("selected_provider", "gemini"))
+        self.provider_var = tk.StringVar(value=self.settings.get("selected_provider", "deepseek"))
         self.model_var = tk.StringVar()
 
         self.provider_combo: ttk.Combobox | None = None
@@ -367,7 +366,7 @@ class PromptTab(tk.Frame):
     # ------------------------------------------------------------------ #
     def _load_settings(self):
         """Load provider/model settings from settings.json with safe defaults."""
-        default = {"selected_provider": "gemini", "providers": {}}
+        default = {"selected_provider": "deepseek", "providers": {}}
 
         if not self.settings_path.exists():
             return default
@@ -387,7 +386,7 @@ class PromptTab(tk.Frame):
             data["providers"] = {}
 
         if "selected_provider" not in data or not isinstance(data["selected_provider"], str):
-            data["selected_provider"] = "gemini"
+            data["selected_provider"] = "deepseek"
 
         return data
 
@@ -478,7 +477,7 @@ class PromptTab(tk.Frame):
         provider_keys = list(providers.keys())
 
         if not provider_keys:
-            provider_keys = ["gemini"]
+            provider_keys = ["deepseek"]
 
         if self.provider_combo is not None:
             self.provider_combo["values"] = provider_keys
@@ -492,7 +491,7 @@ class PromptTab(tk.Frame):
 
     def _refresh_models_for_provider(self):
         providers = self.settings.get("providers", {})
-        provider_key = self.provider_var.get() or "gemini"
+        provider_key = self.provider_var.get() or "deepseek"
         cfg = providers.get(provider_key, {})
 
         models = cfg.get("models") or []
@@ -559,7 +558,7 @@ class PromptTab(tk.Frame):
             self._cancel_current_request()
             return
 
-        provider_key = self.provider_var.get() or "gemini"
+        provider_key = self.provider_var.get() or "deepseek"
         model_name = (self.model_var.get() or "").strip()
         self._save_selection_to_settings(provider_key, model_name)
         self._log(f"Preparing request for provider '{provider_key}' model '{model_name or '(default)'}'.")
@@ -720,27 +719,11 @@ class PromptTab(tk.Frame):
             self.after(0, lambda: self._handle_error(str(exc), request_id))
 
     def _create_service(self, provider_key: str, model_name: Optional[str]):
-        if provider_key == "gemini":
-            return GeminiService(settings_path=str(self.settings_path), model=model_name)
         if provider_key == "deepseek":
             return DeepseekService(settings_path=str(self.settings_path), model=model_name)
         raise ValueError(f"Unknown provider: {provider_key}")
 
     def _extract_response_text(self, response: Dict[str, Any]) -> str:
-        # Gemini-style
-        try:
-            candidates = response.get("candidates")
-            if isinstance(candidates, list) and candidates:
-                for candidate in candidates:
-                    content = candidate.get("content", {})
-                    parts = content.get("parts", [])
-                    texts = [part.get("text", "") for part in parts if isinstance(part, dict)]
-                    combined = "\n".join(t.strip() for t in texts if t.strip())
-                    if combined:
-                        return combined
-        except AttributeError:
-            pass
-
         # Deepseek/OpenAI-style
         try:
             choices = response.get("choices")

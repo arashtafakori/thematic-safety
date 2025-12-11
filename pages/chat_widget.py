@@ -5,7 +5,6 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 from typing import Optional
 
-from services.gemini_service import GeminiService
 from services.deepseek_service import DeepseekService
 
 
@@ -37,7 +36,7 @@ class ChatPanel(tk.Frame):
         self.settings = self._load_settings()
 
         # Provider/model selection
-        self.provider_var = tk.StringVar(value=self.settings.get("selected_provider", "gemini"))
+        self.provider_var = tk.StringVar(value=self.settings.get("selected_provider", "deepseek"))
         self.model_var = tk.StringVar()
 
         # Internal service state
@@ -65,13 +64,8 @@ class ChatPanel(tk.Frame):
     # ------------------------------------------------------------------ #
     def _default_settings(self):
         return {
-            "selected_provider": "gemini",
+            "selected_provider": "deepseek",
             "providers": {
-                "gemini": {
-                    "api_key": "",
-                    "models": [GeminiService.DEFAULT_MODEL],
-                    "selected_model": GeminiService.DEFAULT_MODEL,
-                },
                 "deepseek": {
                     "api_key": "",
                     "models": [DeepseekService.DEFAULT_MODEL],
@@ -92,14 +86,6 @@ class ChatPanel(tk.Frame):
         except (json.JSONDecodeError, OSError):
             messagebox.showwarning("Settings", "Unable to read settings.json. Using defaults.")
             return default_settings
-
-        # Legacy migration: old Gemini-only format
-        if "providers" not in data:
-            migrated = self._default_settings()
-            gemini_model = data.get("geminiModel", GeminiService.DEFAULT_MODEL)
-            migrated["providers"]["gemini"]["models"] = [gemini_model]
-            migrated["providers"]["gemini"]["selected_model"] = gemini_model
-            return migrated
 
         # Merge with defaults to ensure required keys exist
         merged = self._default_settings()
@@ -259,7 +245,7 @@ class ChatPanel(tk.Frame):
 
     def _init_provider_controls(self):
         providers = self.settings.get("providers", {})
-        provider_keys = list(providers.keys()) or ["gemini"]
+        provider_keys = list(providers.keys()) or ["deepseek"]
 
         if self.provider_combo is not None:
             self.provider_combo["values"] = provider_keys
@@ -273,14 +259,12 @@ class ChatPanel(tk.Frame):
 
     def _refresh_models_for_provider(self):
         providers = self.settings.get("providers", {})
-        provider_key = self.provider_var.get() or "gemini"
+        provider_key = self.provider_var.get() or "deepseek"
         cfg = providers.get(provider_key, {})
 
         models = cfg.get("models") or []
         if not models:
-            if provider_key == "gemini":
-                models = [GeminiService.DEFAULT_MODEL]
-            elif provider_key == "deepseek":
+            if provider_key == "deepseek":
                 models = [DeepseekService.DEFAULT_MODEL]
 
         if self.model_combo is not None:
@@ -389,8 +373,6 @@ class ChatPanel(tk.Frame):
     # LLM interaction
     # ------------------------------------------------------------------ #
     def _get_service_class(self, provider_key: str):
-        if provider_key == "gemini":
-            return GeminiService
         if provider_key == "deepseek":
             return DeepseekService
         return None
@@ -414,7 +396,7 @@ class ChatPanel(tk.Frame):
 
     def _run_prompt(self, prompt: str, request_id: int):
         """Execute the LLM call in a worker thread."""
-        provider_key = self.provider_var.get() or "gemini"
+        provider_key = self.provider_var.get() or "deepseek"
         model_name = (self.model_var.get() or "").strip()
 
         # Persist current choice to settings so other pages can reuse it

@@ -5,7 +5,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 
 class SettingsFrame(tk.Frame):
-    """Settings UI that lets the user configure Gemini (Vertex via service account) and Deepseek."""
+    """Settings UI that lets the user configure Deepseek."""
 
     def __init__(self, parent):
         super().__init__(parent, bg="#ffffff")
@@ -16,7 +16,7 @@ class SettingsFrame(tk.Frame):
         # In-memory settings dictionary
         self.settings = self._load_settings()
 
-        # Per-provider widgets, e.g. {"gemini": {"api_key_var":..., "listbox":...}}
+        # Per-provider widgets, e.g. {"deepseek": {"api_key_var":..., "listbox":...}}
         self.provider_widgets = {}
 
         self.notebook: ttk.Notebook | None = None
@@ -28,20 +28,10 @@ class SettingsFrame(tk.Frame):
     # Settings load/save helpers
     # ------------------------------------------------------------------ #
     def _default_settings(self):
-        """Return default settings structure for both providers."""
+        """Return default settings structure for Deepseek."""
         return {
-            "selected_provider": "gemini",
+            "selected_provider": "deepseek",
             "providers": {
-                "gemini": {
-                    # Vertex AI configuration for Gemini
-                    "service_account_file": "",
-                    "vertex_project_id": "",
-                    "vertex_location": "us-central1",
-                    # Model IDs usable with Vertex Gemini, e.g.:
-                    #   gemini-1.5-flash, gemini-1.5-pro, gemini-2.0-flash, gemini-3.0-pro-preview, ...
-                    "models": ["gemini-1.5-flash"],
-                    "selected_model": "gemini-1.5-flash",
-                },
                 "deepseek": {
                     "api_key": "",
                     "models": ["deepseek-chat"],
@@ -64,14 +54,6 @@ class SettingsFrame(tk.Frame):
             messagebox.showwarning("Settings", "Unable to read settings.json. Using defaults.")
             return default_settings
 
-        # If this is the legacy structure (projectId, geminiModel, serviceAccount, ...)
-        if "providers" not in data:
-            migrated = self._default_settings()
-            gemini_model = data.get("geminiModel", "gemini-1.0-pro")
-            migrated["providers"]["gemini"]["models"] = [gemini_model]
-            migrated["providers"]["gemini"]["selected_model"] = gemini_model
-            return migrated
-
         # Merge with defaults to ensure all keys exist
         merged = self._default_settings()
         providers_in = data.get("providers", {})
@@ -91,21 +73,6 @@ class SettingsFrame(tk.Frame):
                     cfg["selected_model"] = selected_model.strip()
                     if cfg["selected_model"] not in cfg["models"]:
                         cfg["models"].append(cfg["selected_model"])
-
-                # Extra fields for Gemini Vertex configuration
-                if key == "gemini":
-                    cfg["service_account_file"] = incoming.get(
-                        "service_account_file",
-                        cfg.get("service_account_file", ""),
-                    )
-                    cfg["vertex_project_id"] = incoming.get(
-                        "vertex_project_id",
-                        cfg.get("vertex_project_id", ""),
-                    )
-                    cfg["vertex_location"] = incoming.get(
-                        "vertex_location",
-                        cfg.get("vertex_location", "us-central1"),
-                    )
 
         selected_provider = data.get("selected_provider", merged["selected_provider"])
         if selected_provider in merged["providers"]:
@@ -129,16 +96,14 @@ class SettingsFrame(tk.Frame):
         self.notebook = ttk.Notebook(self)
         self.notebook.pack(fill="both", expand=True, padx=10, pady=10)
 
-        # Create a tab for each provider
-        for provider_key in ["gemini", "deepseek"]:
-            tab_frame = tk.Frame(self.notebook, bg="#ffffff", padx=15, pady=15)
-            self.notebook.add(tab_frame, text=provider_key.capitalize(), sticky="nsew")
-            self._create_widgets_for_provider(provider_key, tab_frame)
+        # Create a tab for Deepseek
+        provider_key = "deepseek"
+        tab_frame = tk.Frame(self.notebook, bg="#ffffff", padx=15, pady=15)
+        self.notebook.add(tab_frame, text=provider_key.capitalize(), sticky="nsew")
+        self._create_widgets_for_provider(provider_key, tab_frame)
 
         # Set initial tab
-        initial_provider = self.settings.get("selected_provider", "gemini")
-        tab_index = 0 if initial_provider == "gemini" else 1
-        self.notebook.select(tab_index)
+        self.notebook.select(0)
 
         # Save button is outside the tabs
         tk.Button(
@@ -155,83 +120,19 @@ class SettingsFrame(tk.Frame):
 
         widgets: dict[str, object] = {}
 
-        if provider_key == "gemini":
-            # Gemini uses Vertex AI with a service account instead of a simple API key.
-            sa_frame = tk.Frame(parent, bg="#ffffff")
-            sa_frame.pack(fill="x")
+        # Deepseek: keep using API key
+        api_frame = tk.Frame(parent, bg="#ffffff")
+        api_frame.pack(fill="x")
 
-            tk.Label(
-                sa_frame,
-                text="Service account JSON file",
-                bg="#ffffff",
-                anchor="w",
-            ).grid(row=0, column=0, sticky="w")
+        tk.Label(api_frame, text="API key", bg="#ffffff", anchor="w").grid(
+            row=0, column=0, sticky="w"
+        )
+        api_key_var = tk.StringVar()
+        api_entry = tk.Entry(api_frame, textvariable=api_key_var, show="*")
+        api_entry.grid(row=0, column=1, sticky="ew", padx=(10, 0))
+        api_frame.columnconfigure(1, weight=1)
 
-            service_account_var = tk.StringVar()
-            sa_entry = tk.Entry(sa_frame, textvariable=service_account_var)
-            sa_entry.grid(row=0, column=1, sticky="ew", padx=(10, 5))
-
-            def browse_service_account():
-                path = filedialog.askopenfilename(
-                    title="Select service account JSON file",
-                    filetypes=[("JSON files", "*.json"), ("All files", "*.*")],
-                )
-                if path:
-                    service_account_var.set(path)
-
-            tk.Button(
-                sa_frame,
-                text="Browse",
-                command=browse_service_account,
-                bg="#EEEEEE",
-            ).grid(row=0, column=2, padx=(0, 0))
-
-            sa_frame.columnconfigure(1, weight=1)
-
-            # Project + location row
-            proj_loc_frame = tk.Frame(parent, bg="#ffffff")
-            proj_loc_frame.pack(fill="x", pady=(10, 0))
-
-            tk.Label(
-                proj_loc_frame,
-                text="Project ID",
-                bg="#ffffff",
-                anchor="w",
-            ).grid(row=0, column=0, sticky="w")
-            project_id_var = tk.StringVar()
-            project_entry = tk.Entry(proj_loc_frame, textvariable=project_id_var)
-            project_entry.grid(row=0, column=1, sticky="ew", padx=(10, 20))
-
-            tk.Label(
-                proj_loc_frame,
-                text="Location",
-                bg="#ffffff",
-                anchor="w",
-            ).grid(row=0, column=2, sticky="w")
-            location_var = tk.StringVar()
-            location_entry = tk.Entry(proj_loc_frame, textvariable=location_var, width=12)
-            location_entry.grid(row=0, column=3, sticky="w", padx=(10, 0))
-
-            proj_loc_frame.columnconfigure(1, weight=1)
-
-            widgets["service_account_var"] = service_account_var
-            widgets["project_id_var"] = project_id_var
-            widgets["location_var"] = location_var
-
-        else:
-            # Deepseek: keep using API key
-            api_frame = tk.Frame(parent, bg="#ffffff")
-            api_frame.pack(fill="x")
-
-            tk.Label(api_frame, text="API key", bg="#ffffff", anchor="w").grid(
-                row=0, column=0, sticky="w"
-            )
-            api_key_var = tk.StringVar()
-            api_entry = tk.Entry(api_frame, textvariable=api_key_var, show="*")
-            api_entry.grid(row=0, column=1, sticky="ew", padx=(10, 0))
-            api_frame.columnconfigure(1, weight=1)
-
-            widgets["api_key_var"] = api_key_var
+        widgets["api_key_var"] = api_key_var
 
         # Models list
         models_frame = tk.Frame(parent, bg="#ffffff")
@@ -291,22 +192,10 @@ class SettingsFrame(tk.Frame):
         for provider_key, widgets in self.provider_widgets.items():
             provider_cfg = self.settings.get("providers", {}).get(provider_key, {})
 
-            if provider_key == "gemini":
-                # Vertex Gemini: service account + project/location
-                sa_var = widgets.get("service_account_var")
-                proj_var = widgets.get("project_id_var")
-                loc_var = widgets.get("location_var")
-                if isinstance(sa_var, tk.StringVar):
-                    sa_var.set(provider_cfg.get("service_account_file", ""))
-                if isinstance(proj_var, tk.StringVar):
-                    proj_var.set(provider_cfg.get("vertex_project_id", ""))
-                if isinstance(loc_var, tk.StringVar):
-                    loc_var.set(provider_cfg.get("vertex_location", "us-central1"))
-            else:
-                # Deepseek: API key
-                api_var = widgets.get("api_key_var")
-                if isinstance(api_var, tk.StringVar):
-                    api_var.set(provider_cfg.get("api_key", ""))
+            # Deepseek: API key
+            api_var = widgets.get("api_key_var")
+            if isinstance(api_var, tk.StringVar):
+                api_var.set(provider_cfg.get("api_key", ""))
 
             # Populate models list
             listbox = widgets["listbox"]
@@ -383,9 +272,8 @@ class SettingsFrame(tk.Frame):
         if self.notebook is None:
             return
 
-        # Get the key of the currently selected tab
-        selected_index = self.notebook.index(self.notebook.select())
-        selected_provider = "gemini" if selected_index == 0 else "deepseek"
+        # Only one provider now
+        selected_provider = "deepseek"
         self.settings["selected_provider"] = selected_provider
 
         # Ensure providers container exists
@@ -412,17 +300,6 @@ class SettingsFrame(tk.Frame):
             api_var = widgets.get("api_key_var")
             if isinstance(api_var, tk.StringVar):
                 provider_cfg["api_key"] = api_var.get().strip()
-
-            if provider_key == "gemini":
-                sa_var = widgets.get("service_account_var")
-                proj_var = widgets.get("project_id_var")
-                loc_var = widgets.get("location_var")
-                if isinstance(sa_var, tk.StringVar):
-                    provider_cfg["service_account_file"] = sa_var.get().strip()
-                if isinstance(proj_var, tk.StringVar):
-                    provider_cfg["vertex_project_id"] = proj_var.get().strip()
-                if isinstance(loc_var, tk.StringVar):
-                    provider_cfg["vertex_location"] = (loc_var.get().strip() or "us-central1")
 
             provider_cfg["models"] = models
             provider_cfg["selected_model"] = selected_model

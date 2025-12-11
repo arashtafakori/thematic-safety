@@ -1,23 +1,13 @@
 {
-    "selected_provider": "gemini",
+    "selected_provider": "deepseek",
     "providers": {
-        "gemini": {
-            "service_account_file": "C:/Arta/Projects/arashtafakori-github/Rosemina/rosemina-thematic/files/thematic-480912-749647f5ac8a.json",
-            "vertex_project_id": "thematic-480912",
-            "vertex_location": "us-central1",
-            "models": [
-                "gemini-3.0-pro-preview"
-            ],
-            "selected_model": "gemini-3.0-pro-preview",
-            "api_key": "AIzaSyDIlqxMuIedE8HkeCajh9pv1WYZedeYbrY"
-        },
         "deepseek": {
             "api_key": "sk-3e462fadc923446095c6fc0cfdd30913",
             "models": [
                 "deepseek-chat",
                 "deepseek-reasoner"
             ],
-            "selected_model": "deepseek-chat"
+            "selected_model": "deepseek-reasoner"
         }
     }
 }
