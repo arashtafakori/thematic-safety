@@ -306,3 +306,431 @@
   }
 }
 
+[2025-12-11T17:35:56.053281] Starting Gemini request...
+[2025-12-11T17:35:56.054240] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-preview:generateContent?key=AIzaSyDIlqxMuIedE8HkeCajh9pv1WYZedeYbrY
+[2025-12-11T17:35:56.612778] Response received. Status: 403
+[2025-12-11T17:35:56.614831] HTTP Error: {
+  "error": {
+    "code": 403,
+    "message": "Generative Language API has not been used in project 287696568672 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry.",
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "SERVICE_DISABLED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "serviceTitle": "Generative Language API",
+          "activationUrl": "https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672",
+          "service": "generativelanguage.googleapis.com",
+          "containerInfo": "287696568672",
+          "consumer": "projects/287696568672"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "Generative Language API has not been used in project 287696568672 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry."
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.Help",
+        "links": [
+          {
+            "description": "Google developers console API activation",
+            "url": "https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672"
+          }
+        ]
+      }
+    ]
+  }
+}
+
+[2025-12-11T17:37:01.126669] Starting Gemini request...
+[2025-12-11T17:37:01.127668] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=AIzaSyDIlqxMuIedE8HkeCajh9pv1WYZedeYbrY
+[2025-12-11T17:37:01.620513] Response received. Status: 403
+[2025-12-11T17:37:01.620513] HTTP Error: {
+  "error": {
+    "code": 403,
+    "message": "Generative Language API has not been used in project 287696568672 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry.",
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "SERVICE_DISABLED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "containerInfo": "287696568672",
+          "consumer": "projects/287696568672",
+          "serviceTitle": "Generative Language API",
+          "service": "generativelanguage.googleapis.com",
+          "activationUrl": "https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "Generative Language API has not been used in project 287696568672 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry."
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.Help",
+        "links": [
+          {
+            "description": "Google developers console API activation",
+            "url": "https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672"
+          }
+        ]
+      }
+    ]
+  }
+}
+
+[2025-12-11T17:49:49.840862] Starting Vertex Gemini request...
+[2025-12-11T17:49:49.841851] Sending POST to https://us-central1-aiplatform.googleapis.com/v1/projects/gen-lang-client-0342535811/locations/us-central1/publishers/google/models/gemini-3-pro-preview:generateContent
+[2025-12-11T17:49:51.840538] Response received. Status: 404
+[2025-12-11T17:49:51.841536] HTTP Error: {
+  "error": {
+    "code": 404,
+    "message": "Publisher Model `projects/gen-lang-client-0342535811/locations/us-central1/publishers/google/models/gemini-3-pro-preview` was not found or your project does not have access to it. Please ensure you are using a valid model version. For more information, see: https://cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions",
+    "status": "NOT_FOUND"
+  }
+}
+
+[2025-12-11T17:50:38.882244] Starting Vertex Gemini request...
+[2025-12-11T17:50:38.883246] Sending POST to https://us-central1-aiplatform.googleapis.com/v1/projects/gen-lang-client-0342535811/locations/us-central1/publishers/google/models/gemini-2.5-flash-preview-09-2025:generateContent
+[2025-12-11T17:50:40.749768] Response received. Status: 404
+[2025-12-11T17:50:40.750767] HTTP Error: {
+  "error": {
+    "code": 404,
+    "message": "Publisher Model `projects/gen-lang-client-0342535811/locations/us-central1/publishers/google/models/gemini-2.5-flash-preview-09-2025` was not found or your project does not have access to it. Please ensure you are using a valid model version. For more information, see: https://cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions",
+    "status": "NOT_FOUND"
+  }
+}
+
+[2025-12-11T17:50:52.815544] Starting Gemini API-key request...
+[2025-12-11T17:50:52.816548] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-preview:generateContent?key=AIzaSyDIlqxMuIedE8HkeCajh9pv1WYZedeYbrY
+[2025-12-11T17:50:53.561483] Response received. Status: 403
+[2025-12-11T17:50:53.563106] HTTP Error: {
+  "error": {
+    "code": 403,
+    "message": "Generative Language API has not been used in project 287696568672 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry.",
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "SERVICE_DISABLED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "serviceTitle": "Generative Language API",
+          "containerInfo": "287696568672",
+          "consumer": "projects/287696568672",
+          "activationUrl": "https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672",
+          "service": "generativelanguage.googleapis.com"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "Generative Language API has not been used in project 287696568672 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry."
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.Help",
+        "links": [
+          {
+            "description": "Google developers console API activation",
+            "url": "https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672"
+          }
+        ]
+      }
+    ]
+  }
+}
+
+[2025-12-11T17:51:03.535398] Starting Gemini API-key request...
+[2025-12-11T17:51:03.536453] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-preview:generateContent?key=AIzaSyDIlqxMuIedE8HkeCajh9pv1WYZedeYbrY
+[2025-12-11T17:51:04.042580] Response received. Status: 403
+[2025-12-11T17:51:04.044339] HTTP Error: {
+  "error": {
+    "code": 403,
+    "message": "Generative Language API has not been used in project 287696568672 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry.",
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "SERVICE_DISABLED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "consumer": "projects/287696568672",
+          "serviceTitle": "Generative Language API",
+          "service": "generativelanguage.googleapis.com",
+          "containerInfo": "287696568672",
+          "activationUrl": "https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "Generative Language API has not been used in project 287696568672 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry."
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.Help",
+        "links": [
+          {
+            "description": "Google developers console API activation",
+            "url": "https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672"
+          }
+        ]
+      }
+    ]
+  }
+}
+
+[2025-12-11T17:53:29.606565] Starting Vertex Gemini request...
+[2025-12-11T17:53:29.608570] Sending POST to https://us-central1-aiplatform.googleapis.com/v1/projects/gen-lang-client-0342535811/locations/us-central1/publishers/google/models/gemini-3-pro-preview:generateContent
+[2025-12-11T17:53:31.523750] Response received. Status: 404
+[2025-12-11T17:53:31.524753] HTTP Error: {
+  "error": {
+    "code": 404,
+    "message": "Publisher Model `projects/gen-lang-client-0342535811/locations/us-central1/publishers/google/models/gemini-3-pro-preview` was not found or your project does not have access to it. Please ensure you are using a valid model version. For more information, see: https://cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions",
+    "status": "NOT_FOUND"
+  }
+}
+
+[2025-12-11T17:53:35.911392] Starting Gemini API-key request...
+[2025-12-11T17:53:35.912394] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/publishers/google/models/gemini-3-pro-preview:generateContent?key=AIzaSyDIlqxMuIedE8HkeCajh9pv1WYZedeYbrY
+[2025-12-11T17:53:36.440241] Response received. Status: 404
+[2025-12-11T17:53:36.441240] HTTP Error: 
+[2025-12-11T17:56:49.136928] Starting Gemini API-key request...
+[2025-12-11T17:56:49.137929] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-3.0-pro-preview:generateContent?key=AIzaSyDIlqxMuIedE8HkeCajh9pv1WYZedeYbrY
+[2025-12-11T17:56:49.716109] Response received. Status: 403
+[2025-12-11T17:56:49.717106] HTTP Error: {
+  "error": {
+    "code": 403,
+    "message": "Generative Language API has not been used in project 287696568672 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry.",
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "SERVICE_DISABLED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "consumer": "projects/287696568672",
+          "serviceTitle": "Generative Language API",
+          "activationUrl": "https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672",
+          "service": "generativelanguage.googleapis.com",
+          "containerInfo": "287696568672"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "Generative Language API has not been used in project 287696568672 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry."
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.Help",
+        "links": [
+          {
+            "description": "Google developers console API activation",
+            "url": "https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672"
+          }
+        ]
+      }
+    ]
+  }
+}
+
+[2025-12-11T18:03:10.078876] Starting Vertex Gemini request...
+[2025-12-11T18:03:10.078930] Sending POST to https://us-central1-aiplatform.googleapis.com/v1/projects/gen-lang-client-0342535811/locations/us-central1/publishers/google/models/gemini-3.0-pro-preview:generateContent
+[2025-12-11T18:03:12.029964] Response received. Status: 404
+[2025-12-11T18:03:12.031969] HTTP Error: {
+  "error": {
+    "code": 404,
+    "message": "Publisher Model `projects/gen-lang-client-0342535811/locations/us-central1/publishers/google/models/gemini-3.0-pro-preview` not found.",
+    "status": "NOT_FOUND"
+  }
+}
+
+[2025-12-11T18:03:43.272821] Starting Vertex Gemini request...
+[2025-12-11T18:03:43.274822] Sending POST to https://us-central1-aiplatform.googleapis.com/v1/projects/gen-lang-client-0342535811/locations/us-central1/publishers/google/models/gemini-3.0-pro-preview:generateContent
+[2025-12-11T18:03:45.069954] Response received. Status: 404
+[2025-12-11T18:03:45.069954] HTTP Error: {
+  "error": {
+    "code": 404,
+    "message": "Publisher Model `projects/gen-lang-client-0342535811/locations/us-central1/publishers/google/models/gemini-3.0-pro-preview` not found.",
+    "status": "NOT_FOUND"
+  }
+}
+
+[2025-12-11T18:04:09.626030] Starting Gemini API-key request...
+[2025-12-11T18:04:09.627023] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-3.0-pro-preview:generateContent?key=AIzaSyDIlqxMuIedE8HkeCajh9pv1WYZedeYbrY
+[2025-12-11T18:04:10.376083] Response received. Status: 403
+[2025-12-11T18:04:10.377085] HTTP Error: {
+  "error": {
+    "code": 403,
+    "message": "Generative Language API has not been used in project 287696568672 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry.",
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "SERVICE_DISABLED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "activationUrl": "https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672",
+          "serviceTitle": "Generative Language API",
+          "service": "generativelanguage.googleapis.com",
+          "containerInfo": "287696568672",
+          "consumer": "projects/287696568672"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "Generative Language API has not been used in project 287696568672 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry."
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.Help",
+        "links": [
+          {
+            "description": "Google developers console API activation",
+            "url": "https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672"
+          }
+        ]
+      }
+    ]
+  }
+}
+
+[2025-12-11T18:13:11.444112] Starting Gemini API-key request...
+[2025-12-11T18:13:11.445115] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-3.0-pro-preview:generateContent?key=AIzaSyDIlqxMuIedE8HkeCajh9pv1WYZedeYbrY
+[2025-12-11T18:13:12.120326] Response received. Status: 403
+[2025-12-11T18:13:12.121969] HTTP Error: {
+  "error": {
+    "code": 403,
+    "message": "Generative Language API has not been used in project 287696568672 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry.",
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "SERVICE_DISABLED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "serviceTitle": "Generative Language API",
+          "service": "generativelanguage.googleapis.com",
+          "consumer": "projects/287696568672",
+          "activationUrl": "https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672",
+          "containerInfo": "287696568672"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "Generative Language API has not been used in project 287696568672 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry."
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.Help",
+        "links": [
+          {
+            "description": "Google developers console API activation",
+            "url": "https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672"
+          }
+        ]
+      }
+    ]
+  }
+}
+
+[2025-12-11T18:18:02.162743] Starting Vertex Gemini request...
+[2025-12-11T18:18:02.163744] Sending POST to https://us-central1-aiplatform.googleapis.com/v1/projects/gen-lang-client-0342535811/locations/us-central1/publishers/google/models/gemini-1.5-flash:generateContent
+[2025-12-11T18:18:04.179329] Response received. Status: 404
+[2025-12-11T18:18:04.181525] HTTP Error: {
+  "error": {
+    "code": 404,
+    "message": "Publisher Model `projects/gen-lang-client-0342535811/locations/us-central1/publishers/google/models/gemini-1.5-flash` was not found or your project does not have access to it. Please ensure you are using a valid model version. For more information, see: https://cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions",
+    "status": "NOT_FOUND"
+  }
+}
+
+[2025-12-11T18:51:06.987146] Starting Vertex Gemini request...
+[2025-12-11T18:51:06.988161] Sending POST to https://us-central1-aiplatform.googleapis.com/v1/projects/thematic-480912/locations/us-central1/publishers/google/models/gemini-3.0-pro-preview:generateContent
+[2025-12-11T18:51:09.073896] Response received. Status: 403
+[2025-12-11T18:51:09.074903] HTTP Error: {
+  "error": {
+    "code": 403,
+    "message": "Permission 'aiplatform.endpoints.predict' denied on resource '//aiplatform.googleapis.com/projects/thematic-480912/locations/us-central1/publishers/google/models/gemini-3.0-pro-preview' (or it may not exist).",
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "IAM_PERMISSION_DENIED",
+        "domain": "aiplatform.googleapis.com",
+        "metadata": {
+          "permission": "aiplatform.endpoints.predict",
+          "resource": "projects/thematic-480912/locations/us-central1/publishers/google/models/gemini-3.0-pro-preview"
+        }
+      }
+    ]
+  }
+}
+
+[2025-12-11T19:02:10.922771] Starting Gemini API-key request...
+[2025-12-11T19:02:10.922771] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-3.0-pro-preview:generateContent?key=AIzaSyDIlqxMuIedE8HkeCajh9pv1WYZedeYbrY
+[2025-12-11T19:02:11.483265] Response received. Status: 400
+[2025-12-11T19:02:11.484267] HTTP Error: {
+  "error": {
+    "code": 400,
+    "message": "API Key not found. Please pass a valid API key.",
+    "status": "INVALID_ARGUMENT",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "API_KEY_INVALID",
+        "domain": "googleapis.com",
+        "metadata": {
+          "service": "generativelanguage.googleapis.com"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "API Key not found. Please pass a valid API key."
+      }
+    ]
+  }
+}
+
+[2025-12-11T19:03:12.735416] Starting Gemini API-key request...
+[2025-12-11T19:03:12.736934] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-3.0-pro-preview:generateContent?key=AIzaSyDIlqxMuIedE8HkeCajh9pv1WYZedeYbrY
+[2025-12-11T19:03:13.249001] Response received. Status: 400
+[2025-12-11T19:03:13.249903] HTTP Error: {
+  "error": {
+    "code": 400,
+    "message": "API Key not found. Please pass a valid API key.",
+    "status": "INVALID_ARGUMENT",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "API_KEY_INVALID",
+        "domain": "googleapis.com",
+        "metadata": {
+          "service": "generativelanguage.googleapis.com"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "API Key not found. Please pass a valid API key."
+      }
+    ]
+  }
+}
+
+[2025-12-11T19:03:20.718117] Starting Vertex Gemini request...
+[2025-12-11T19:03:20.719136] Sending POST to https://us-central1-aiplatform.googleapis.com/v1/projects/thematic-480912/locations/us-central1/publishers/google/models/gemini-3.0-pro-preview:generateContent
+[2025-12-11T19:03:22.878477] Response received. Status: 404
+[2025-12-11T19:03:22.879474] HTTP Error: {
+  "error": {
+    "code": 404,
+    "message": "Publisher Model `projects/thematic-480912/locations/us-central1/publishers/google/models/gemini-3.0-pro-preview` not found.",
+    "status": "NOT_FOUND"
+  }
+}
+

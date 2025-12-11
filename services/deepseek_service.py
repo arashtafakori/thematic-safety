@@ -5,6 +5,9 @@ from typing import Any, Dict, Optional
 import requests
 
 
+TIMEOUT_SECONDS = 60
+
+
 class DeepseekService:
     """Lightweight wrapper around the Deepseek chat completion API using API key + model."""
 
@@ -91,8 +94,11 @@ class DeepseekService:
         self._log(f"Sending POST to {endpoint}")
 
         try:
-            response = requests.post(endpoint, headers=headers, json=body, timeout=60)
+            response = requests.post(endpoint, headers=headers, json=body, timeout=TIMEOUT_SECONDS)
             self._log(f"Response received. Status: {response.status_code}")
+        except requests.exceptions.Timeout as e:
+            self._log(f"Request TIMED OUT after {TIMEOUT_SECONDS} seconds: {e}")
+            raise RuntimeError(f"Deepseek request timed out after {TIMEOUT_SECONDS} seconds.") from e
         except Exception as e:
             self._log(f"Request FAILED: {e}")
             raise

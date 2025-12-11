@@ -1,6 +1,7 @@
 import json
 import re
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 from tkinter import messagebox, ttk
@@ -292,6 +293,11 @@ class PromptTab(tk.Frame):
         self.run_button: tk.Button | None = None
         self.log_text: tk.Text | None = None
 
+        # Timer for tracking request duration
+        self.timer_var: tk.StringVar | None = None
+        self._timer_after_id: Optional[str] = None
+        self._timer_start_time: float = 0.0
+
         # Request management
         self.request_in_progress = False
         self._request_thread: Optional[threading.Thread] = None
@@ -453,6 +459,15 @@ class PromptTab(tk.Frame):
         )
         self.run_button.grid(row=0, column=4, sticky="e")
 
+        # Timer label to show elapsed seconds while the prompt is running
+        self.timer_var = tk.StringVar(value="0s")
+        timer_label = tk.Label(
+            selection_frame,
+            textvariable=self.timer_var,
+            anchor="w",
+        )
+        timer_label.grid(row=0, column=5, sticky="w", padx=(8, 0))
+
         selection_frame.columnconfigure(1, weight=1)
         selection_frame.columnconfigure(3, weight=2)
 
@@ -501,6 +516,35 @@ class PromptTab(tk.Frame):
             self.run_button.config(text="Processing...", bg="#F57C00")
         else:
             self.run_button.config(text="Reset + Run the prompt", bg="#4CAF50")
+
+    # ------------------------------------------------------------------ #
+    # Timer helpers
+    # ------------------------------------------------------------------ #
+    def _reset_timer(self):
+        """Reset the visible timer and cancel any pending updates."""
+        if self.timer_var is not None:
+            self.timer_var.set("0s")
+        if self._timer_after_id is not None:
+            try:
+                self.after_cancel(self._timer_after_id)
+            except Exception:
+                pass
+            self._timer_after_id = None
+
+    def _start_timer(self):
+        """Start counting elapsed time from zero while a request is in progress."""
+        self._reset_timer()
+        self._timer_start_time = time.time()
+        self._schedule_timer_tick()
+
+    def _schedule_timer_tick(self):
+        """Update the timer label every second while the request is running."""
+        if not self.request_in_progress:
+            return
+        elapsed = int(time.time() - self._timer_start_time)
+        if self.timer_var is not None:
+            self.timer_var.set(f"{elapsed}s")
+        self._timer_after_id = self.after(1000, self._schedule_timer_tick)
 
     def _on_provider_change(self, event=None):
         """When provider changes, refresh models list."""
@@ -552,6 +596,7 @@ class PromptTab(tk.Frame):
         request_id = self._request_counter
         self._active_request_id = request_id
         self._set_run_button_mode("processing")
+        self._start_timer()
         self._log("Dispatching request to the provider...")
 
         thread = threading.Thread(
@@ -637,6 +682,7 @@ class PromptTab(tk.Frame):
         self._active_request_id = None
         self._set_run_button_mode("idle")
         self._request_thread = None
+        self._reset_timer()
         self._log("Current request has been cancelled by the user.")
 
     def _run_prompt_request(self, prompt: str, provider_key: str, model_name: Optional[str], request_id: int):
@@ -756,6 +802,7 @@ class PromptTab(tk.Frame):
             self._active_request_id = None
         self._set_run_button_mode("idle")
         self._request_thread = None
+        self._reset_timer()
 
         try:
             if hasattr(self.parent_frame, "_populate_processed_table"):
@@ -771,6 +818,7 @@ class PromptTab(tk.Frame):
             self._active_request_id = None
         self._set_run_button_mode("idle")
         self._request_thread = None
+        self._reset_timer()
 
         try:
             handler = getattr(self.parent_frame, "_handle_text_result", None)
@@ -789,6 +837,7 @@ class PromptTab(tk.Frame):
             self._active_request_id = None
         self._set_run_button_mode("idle")
         self._request_thread = None
+        self._reset_timer()
         messagebox.showerror("Prompt", message)
         self._log(f"Request failed: {message}")
 
