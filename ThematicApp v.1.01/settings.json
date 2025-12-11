@@ -1,0 +1,21 @@
+{
+    "selected_provider": "deepseek",
+    "providers": {
+        "gemini": {
+            "api_key": "AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw",
+            "models": [
+                "gemini-3-pro-preview",
+                "gemini-2.5-flash-preview-09-2025"
+            ],
+            "selected_model": "gemini-2.5-flash-preview-09-2025"
+        },
+        "deepseek": {
+            "api_key": "sk-3e462fadc923446095c6fc0cfdd30913",
+            "models": [
+                "deepseek-chat",
+                "deepseek-reasoner"
+            ],
+            "selected_model": "deepseek-reasoner"
+        }
+    }
+}
