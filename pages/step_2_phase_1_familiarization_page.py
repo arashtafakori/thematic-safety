@@ -408,6 +408,76 @@ class Phase1FamiliarizationFrame(BaseStepPage):
 
         if self.reset_button:
             self.reset_button.config(state="disabled")
-        self._clear_processed_sheet()
-        self._notify_phase_reset()
+        self._clear_all_downstream_sheets()
+        self._reset_downstream_ui()
+        self._disable_downstream_buttons()
+
+    def _clear_all_downstream_sheets(self):
+        """Clear all downstream sheets when phase 1 is reset"""
+        if not self.excel_path:
+            return
+
+        excel_path = Path(self.excel_path)
+        if not excel_path.exists():
+            return
+
+        try:
+            workbook = load_workbook(excel_path)
+        except Exception:  # noqa: BLE001
+            return
+
+        sheets_to_clear = [
+            "step_2_phase_1_familiarization",
+            "step_3_phase_2_coding",
+            "step_4_phase_3_generating_themes",
+            "step_5_phase_4_reviewing_themes",
+            "step_6_phase_5_defining_and_naming_themes",
+            "step_7_phase_6_writing_up",
+        ]
+
+        for sheet_name in sheets_to_clear:
+            if sheet_name in workbook.sheetnames:
+                worksheet = workbook[sheet_name]
+                worksheet.delete_rows(1, worksheet.max_row)
+
+        try:
+            workbook.save(excel_path)
+        except Exception:  # noqa: BLE001
+            pass
+        workbook.close()
+
+    def _reset_downstream_ui(self):
+        """Reset all downstream phase UIs if they exist in the app's page_panels"""
+        if not self.app:
+            return
+        
+        phase_pages = [
+            "Phase 2- Coding",
+            "Phase 3- Generating Themes",
+            "Phase 4- Reviewing Themes",
+            "Phase 5- Defining and Naming Themes",
+            "Phase 6- Writing Up",
+        ]
+        
+        for phase_name in phase_pages:
+            phase_page = self.app.page_panels.get(phase_name)
+            if phase_page and hasattr(phase_page, "_reset_processed_data"):
+                phase_page._reset_processed_data()
+
+    def _disable_downstream_buttons(self):
+        """Disable all downstream phase buttons"""
+        if not self.app:
+            return
+        
+        buttons_to_disable = [
+            "Phase 2- Coding",
+            "Phase 3- Generating Themes",
+            "Phase 4- Reviewing Themes",
+            "Phase 5- Defining and Naming Themes",
+            "Phase 6- Writing Up",
+        ]
+        
+        for button_name in buttons_to_disable:
+            if hasattr(self.app, "disable_phase_button"):
+                self.app.disable_phase_button(button_name)
 

@@ -5,8 +5,14 @@ import os
 from tkinter import ttk
 
 from pages.settings_page import SettingsFrame
+from pages.about_page import AboutFrame
 from pages.step_1_standard_raw_data_page import RawDataFrame
 from pages.step_2_phase_1_familiarization_page import Phase1FamiliarizationFrame
+from pages.step_3_phase_2_coding_page import Phase2CodingFrame
+from pages.step_4_phase_3_generating_themes_page import Phase3GeneratingThemesFrame
+from pages.step_5_phase_4_reviewing_themes_page import Phase4ReviewingThemesFrame
+from pages.step_6_phase_5_defining_and_naming_themes_page import Phase5DefiningAndNamingThemesFrame
+from pages.step_7_phase_6_writing_up_page import Phase6WritingUpFrame
 from pages.chat_page import ChatPanel
 
 
@@ -142,7 +148,7 @@ class ThematicApp:
     def create_ai_agent_button(self):
         """Create the AI Agent button in the left panel"""
         ai_agent_frame = tk.Frame(self.left_frame, bg="#f0f0f0")
-        ai_agent_frame.pack(fill="x", padx=10, pady=(10, 20))  # pady=(10,20) for bottom spacing
+        ai_agent_frame.pack(fill="x", padx=10, pady=(10, 5))
 
         self.ai_agent_button = tk.Button(
             ai_agent_frame,
@@ -154,6 +160,21 @@ class ThematicApp:
             padx=10
         )
         self.ai_agent_button.pack(fill="x")
+
+        # About button
+        about_frame = tk.Frame(self.left_frame, bg="#f0f0f0")
+        about_frame.pack(fill="x", padx=10, pady=(5, 20))
+
+        self.about_button = tk.Button(
+            about_frame,
+            text="About",
+            command=self.open_about_page,
+            bg="#607D8B",
+            fg="white",
+            font=("Arial", 10),
+            padx=10
+        )
+        self.about_button.pack(fill="x")
 
     def select_excel_file(self):
         """Handle Excel file selection"""
@@ -211,6 +232,10 @@ class ThematicApp:
         """Show settings frame in the right panel"""
         self.update_right_panel("Settings")
 
+    def open_about_page(self):
+        """Show about frame in the right panel"""
+        self.update_right_panel("About")
+
     def handle_phase_click(self, phase_name):
         """Handle phase button clicks"""
         if self.excel_data is None:
@@ -227,7 +252,18 @@ class ThematicApp:
             return
 
         # For pages without persistent panels (placeholders), create temporary content
-        if phase_name not in ["Standard raw data", "Phase 1- Familiarization", "Settings"]:
+        persistent_pages = [
+            "Standard raw data",
+            "Phase 1- Familiarization",
+            "Phase 2- Coding",
+            "Phase 3- Generating Themes",
+            "Phase 4- Reviewing Themes",
+            "Phase 5- Defining and Naming Themes",
+            "Phase 6- Writing Up",
+            "Settings",
+            "About",
+        ]
+        if phase_name not in persistent_pages:
             info_label = tk.Label(self.right_content_frame,
                                  text=f"Implementation for {phase_name} goes here",
                                  font=("Arial", 12), bg="#ffffff")
@@ -245,10 +281,24 @@ class ThematicApp:
         self.page_panels["Settings"] = settings_frame
         # Don't pack it yet - it will be shown when user clicks Settings
 
+        # Create persistent about panel
+        about_frame = AboutFrame(self.right_content_frame)
+        self.page_panels["About"] = about_frame
+        # Don't pack it yet - it will be shown when user clicks About
+
     def _create_persistent_step_pages(self):
         """Create persistent step pages after Excel data is loaded"""
         # Destroy old step pages if they exist (in case of new file load)
-        for key in ["Standard raw data", "Phase 1- Familiarization"]:
+        step_page_keys = [
+            "Standard raw data",
+            "Phase 1- Familiarization",
+            "Phase 2- Coding",
+            "Phase 3- Generating Themes",
+            "Phase 4- Reviewing Themes",
+            "Phase 5- Defining and Naming Themes",
+            "Phase 6- Writing Up",
+        ]
+        for key in step_page_keys:
             if key in self.page_panels:
                 self.page_panels[key].destroy()
                 del self.page_panels[key]
@@ -271,6 +321,46 @@ class ThematicApp:
                 excel_path=self.excel_file_path,
             )
             self.page_panels["Phase 1- Familiarization"] = phase1_frame
+
+            # Create persistent Phase2CodingFrame
+            phase2_frame = Phase2CodingFrame(
+                self.right_content_frame,
+                app=self,
+                excel_path=self.excel_file_path,
+            )
+            self.page_panels["Phase 2- Coding"] = phase2_frame
+
+            # Create persistent Phase3GeneratingThemesFrame
+            phase3_frame = Phase3GeneratingThemesFrame(
+                self.right_content_frame,
+                app=self,
+                excel_path=self.excel_file_path,
+            )
+            self.page_panels["Phase 3- Generating Themes"] = phase3_frame
+
+            # Create persistent Phase4ReviewingThemesFrame
+            phase4_frame = Phase4ReviewingThemesFrame(
+                self.right_content_frame,
+                app=self,
+                excel_path=self.excel_file_path,
+            )
+            self.page_panels["Phase 4- Reviewing Themes"] = phase4_frame
+
+            # Create persistent Phase5DefiningAndNamingThemesFrame
+            phase5_frame = Phase5DefiningAndNamingThemesFrame(
+                self.right_content_frame,
+                app=self,
+                excel_path=self.excel_file_path,
+            )
+            self.page_panels["Phase 5- Defining and Naming Themes"] = phase5_frame
+
+            # Create persistent Phase6WritingUpFrame
+            phase6_frame = Phase6WritingUpFrame(
+                self.right_content_frame,
+                app=self,
+                excel_path=self.excel_file_path,
+            )
+            self.page_panels["Phase 6- Writing Up"] = phase6_frame
 
     def _hide_all_pages(self):
         """Hide all persistent page panels"""
