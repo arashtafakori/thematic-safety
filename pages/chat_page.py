@@ -371,15 +371,33 @@ class ChatPanel(tk.Frame):
             self.send_button.config(text=self.SEND_ICON, bg="#4CAF50")
 
     def _append_message(self, author: str, message: str):
-        """Append a message to the chat history."""
+        """Append a message to the chat history with a copy button."""
         if self.messages_text is None:
             return
 
         self.messages_text.configure(state="normal")
         start_index = self.messages_text.index("end-1c")
 
-        full_message = f"{author}: {message}\n\n"
-        self.messages_text.insert("end", full_message)
+        # Insert author label
+        self.messages_text.insert("end", f"{author}: ")
+
+        # Create and insert copy button
+        copy_btn = tk.Button(
+            self.messages_text,
+            text="📋",
+            command=lambda msg=message: self._copy_to_clipboard(msg),
+            font=("Arial", 8),
+            relief="flat",
+            bg="#ffffff",
+            fg="#666666",
+            cursor="hand2",
+            padx=2,
+            pady=0,
+        )
+        self.messages_text.window_create("end", window=copy_btn)
+
+        # Insert newline after button, then the message
+        self.messages_text.insert("end", f"\n{message}\n\n")
 
         end_index = self.messages_text.index("end-1c")
 
@@ -392,6 +410,12 @@ class ChatPanel(tk.Frame):
 
         self.messages_text.see("end")
         self.messages_text.configure(state="disabled")
+
+    def _copy_to_clipboard(self, message: str):
+        """Copy the message text to the clipboard."""
+        self.clipboard_clear()
+        self.clipboard_append(message)
+        self.update()  # Required for clipboard to persist
 
     # ------------------------------------------------------------------ #
     # LLM interaction

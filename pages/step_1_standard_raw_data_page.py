@@ -246,7 +246,43 @@ class RawDataFrame(BaseStepPage):
         if self.reset_button:
             self.reset_button.config(state="disabled")
         self._clear_processed_sheet()
+        self._clear_phase1_sheet()
+        self._reset_phase1_ui()
         self._notify_phase_reset()
+
+    def _clear_phase1_sheet(self):
+        """Clear the step_2_phase_1_familiarization sheet when step 1 is reset"""
+        if not self.excel_path:
+            return
+
+        excel_path = Path(self.excel_path)
+        if not excel_path.exists():
+            return
+
+        try:
+            workbook = load_workbook(excel_path)
+        except Exception:  # noqa: BLE001
+            return
+
+        phase1_sheet_name = "step_2_phase_1_familiarization"
+        if phase1_sheet_name in workbook.sheetnames:
+            worksheet = workbook[phase1_sheet_name]
+            worksheet.delete_rows(1, worksheet.max_row)
+            try:
+                workbook.save(excel_path)
+            except Exception:  # noqa: BLE001
+                pass
+        workbook.close()
+
+    def _reset_phase1_ui(self):
+        """Reset the Phase 1 UI if it exists in the app's page_panels"""
+        if not self.app:
+            return
+        
+        # Check if Phase 1 page exists in page_panels
+        phase1_page = self.app.page_panels.get("Phase 1- Familiarization")
+        if phase1_page and hasattr(phase1_page, "_reset_processed_data"):
+            phase1_page._reset_processed_data()
 
     # ------------------------------------------------------------------ #
     # Search helpers

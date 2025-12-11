@@ -21,7 +21,11 @@ class ThematicApp:
         self.excel_file_path = None
         self.excel_data = None
 
-        # Chat state
+        # Persistent page panels - store page instances by name
+        self.page_panels = {}
+        self.current_page_name = None
+
+        # Chat state - persistent chat panel
         self.chat_panel = None
         self.chat_visible = False
 
@@ -34,6 +38,12 @@ class ThematicApp:
         self.create_file_selection()
         self.create_phase_section()
         self.create_ai_agent_button()
+
+        # Create persistent chat panel (hidden initially)
+        self._create_persistent_chat_panel()
+        
+        # Create persistent settings panel (hidden initially)
+        self._create_persistent_settings_panel()
 
     def create_layout(self):
         """Create the main 2-column layout"""
@@ -182,6 +192,9 @@ class ThematicApp:
                                f"Loaded {len(df)} rows of complaint data\n"
                                f"Years: {df['Year'].min()} - {df['Year'].max()}")
 
+            # Create persistent step pages with the new data
+            self._create_persistent_step_pages()
+
             # Enable Phase 1 (Standard raw data) button
             self.disable_all_phase_buttons()
             self.enable_phase_button("Standard raw data")
@@ -209,36 +222,38 @@ class ThematicApp:
 
     def update_right_panel(self, phase_name):
         """Update the right panel content based on selected phase"""
-        # Clear content frame
-        for widget in self.right_content_frame.winfo_children():
-            widget.destroy()
+        # Try to show a persistent page first
+        if self._show_page(phase_name):
+            return
 
-        # Create title for right panel
-        right_title = tk.Label(self.right_content_frame, text=f"{phase_name}",
-                               font=("Arial", 14, "bold"), bg="#ffffff")
-        right_title.pack(pady=10)
-
-        if phase_name == "Standard raw data":
-            self.show_raw_data()
-        elif phase_name == "Phase 1- Familiarization":
-            self.show_phase1_familiarization()
-        elif phase_name == "Settings":
-            self.show_settings()
-        else:
-            # Placeholder for other phases
+        # For pages without persistent panels (placeholders), create temporary content
+        if phase_name not in ["Standard raw data", "Phase 1- Familiarization", "Settings"]:
             info_label = tk.Label(self.right_content_frame,
                                  text=f"Implementation for {phase_name} goes here",
                                  font=("Arial", 12), bg="#ffffff")
             info_label.pack(pady=20)
 
-    def show_raw_data(self):
-        """Display raw Excel data in the right panel"""
-        # Clear right panel before showing new data (Redundant if update_right_panel handles it, but safe)
-        for widget in self.right_content_frame.winfo_children():
-            if isinstance(widget, tk.Label) and widget.cget("text") not in ["Settings", "Standard raw data"]:
-                continue
-            widget.destroy()
 
+    def _create_persistent_chat_panel(self):
+        """Create the persistent chat panel (hidden initially)"""
+        self.chat_panel = ChatPanel(self.right_content_frame, app=self, in_main_panel=True)
+        # Don't pack it yet - it will be shown when user clicks Chat button
+
+    def _create_persistent_settings_panel(self):
+        """Create the persistent settings panel (hidden initially)"""
+        settings_frame = SettingsFrame(self.right_content_frame)
+        self.page_panels["Settings"] = settings_frame
+        # Don't pack it yet - it will be shown when user clicks Settings
+
+    def _create_persistent_step_pages(self):
+        """Create persistent step pages after Excel data is loaded"""
+        # Destroy old step pages if they exist (in case of new file load)
+        for key in ["Standard raw data", "Phase 1- Familiarization"]:
+            if key in self.page_panels:
+                self.page_panels[key].destroy()
+                del self.page_panels[key]
+
+        # Create persistent RawDataFrame
         if self.excel_data is not None:
             raw_data_frame = RawDataFrame(
                 self.right_content_frame,
@@ -246,39 +261,49 @@ class ThematicApp:
                 app=self,
                 excel_path=self.excel_file_path,
             )
-            raw_data_frame.pack(fill="both", expand=True)
-        else:
-            # Optionally, show a message when no data is loaded
-            no_data_label = tk.Label(self.right_content_frame, text="No data loaded. Please select a valid Excel file.",
-                                     font=("Arial", 12), bg="#ffffff")
-            no_data_label.pack(pady=20)
+            self.page_panels["Standard raw data"] = raw_data_frame
 
-    def show_phase1_familiarization(self):
-        """Display Phase 1 familiarization frame"""
+        # Create persistent Phase1FamiliarizationFrame
+        if self.excel_file_path is not None:
+            phase1_frame = Phase1FamiliarizationFrame(
+                self.right_content_frame,
+                app=self,
+                excel_path=self.excel_file_path,
+            )
+            self.page_panels["Phase 1- Familiarization"] = phase1_frame
+
+    def _hide_all_pages(self):
+        """Hide all persistent page panels"""
+        # Hide chat panel
+        if self.chat_panel:
+            self.chat_panel.pack_forget()
+        
+        # Hide all page panels
+        for panel in self.page_panels.values():
+            panel.pack_forget()
+        
+        # Hide any title labels or other widgets
         for widget in self.right_content_frame.winfo_children():
-            if isinstance(widget, tk.Label) and widget.cget("text") not in [
-                "Settings",
-                "Standard raw data",
-                "Phase 1- Familiarization",
-            ]:
-                continue
-            widget.destroy()
+            if widget != self.chat_panel and widget not in self.page_panels.values():
+                widget.destroy()
 
-        if self.excel_file_path is None:
-            messagebox.showwarning("Warning", "Please select an Excel file first.")
-            return
+    def _show_page(self, page_name):
+        """Show a specific persistent page"""
+        self._hide_all_pages()
+        self.chat_visible = False
+        self.ai_agent_button.config(text="Chat", bg="#9C27B0")
+        self.current_page_name = page_name
 
-        frame = Phase1FamiliarizationFrame(
-            self.right_content_frame,
-            app=self,
-            excel_path=self.excel_file_path,
-        )
-        frame.pack(fill="both", expand=True)
+        # Create title for right panel
+        right_title = tk.Label(self.right_content_frame, text=f"{page_name}",
+                               font=("Arial", 14, "bold"), bg="#ffffff")
+        right_title.pack(pady=10)
 
-    def show_settings(self):
-        """Show the settings frame in the right panel"""
-        settings_frame = SettingsFrame(self.right_content_frame)
-        settings_frame.pack(fill="both", expand=True)
+        # Show the persistent page panel if it exists
+        if page_name in self.page_panels:
+            self.page_panels[page_name].pack(fill="both", expand=True)
+            return True
+        return False
 
     def toggle_chat_panel(self):
         """Toggle the visibility of the Chat panel"""
@@ -286,26 +311,27 @@ class ThematicApp:
             self.close_chat_panel()
             return
 
-        # Always rebuild chat panel to ensure widgets exist
-        for widget in self.right_content_frame.winfo_children():
-            widget.destroy()
+        # Hide all pages but don't destroy them
+        self._hide_all_pages()
 
-        self.chat_panel = ChatPanel(self.right_content_frame, app=self, in_main_panel=True)
+        # Show the persistent chat panel
         self.chat_panel.pack(fill="both", expand=True)
         self.chat_visible = True
         self.ai_agent_button.config(text="Close Chat", bg="#7B1FA2")
 
     def close_chat_panel(self):
-        """Close the chat panel and return to default phase"""
+        """Close the chat panel and return to previous or default phase"""
         if self.chat_panel:
-            self.chat_panel.destroy()
-            self.chat_panel = None
+            # Hide the chat panel instead of destroying it
+            self.chat_panel.pack_forget()
 
         self.chat_visible = False
         self.ai_agent_button.config(text="Chat", bg="#9C27B0")
 
-        # Return to Standard raw data if data is loaded, otherwise show settings
-        if self.excel_data is not None:
+        # Return to previous page if it exists, otherwise default
+        if self.current_page_name and self.current_page_name in self.page_panels:
+            self.update_right_panel(self.current_page_name)
+        elif self.excel_data is not None:
             self.update_right_panel("Standard raw data")
         else:
             self.update_right_panel("Settings")
