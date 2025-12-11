@@ -238,3 +238,71 @@
   }
 }
 
+[2025-12-11T16:55:53.871549] Starting Gemini request...
+[2025-12-11T16:55:53.872552] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=AIzaSyAERerybUefFHrGKmWXLg4huret81VHELw
+[2025-12-11T16:55:54.442754] Response received. Status: 403
+[2025-12-11T16:55:54.442754] HTTP Error: {
+  "error": {
+    "code": 403,
+    "message": "Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent are blocked.",
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "API_KEY_SERVICE_BLOCKED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "service": "generativelanguage.googleapis.com",
+          "apiName": "generativelanguage.googleapis.com",
+          "methodName": "google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent",
+          "consumer": "projects/639866775504"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "Requests to this API generativelanguage.googleapis.com method google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent are blocked."
+      }
+    ]
+  }
+}
+
+[2025-12-11T16:58:38.045810] Starting Gemini request...
+[2025-12-11T16:58:38.047339] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-preview:generateContent?key=AIzaSyDIlqxMuIedE8HkeCajh9pv1WYZedeYbrY
+[2025-12-11T16:58:38.517452] Response received. Status: 403
+[2025-12-11T16:58:38.517452] HTTP Error: {
+  "error": {
+    "code": 403,
+    "message": "Generative Language API has not been used in project 287696568672 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry.",
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "SERVICE_DISABLED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "serviceTitle": "Generative Language API",
+          "activationUrl": "https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672",
+          "consumer": "projects/287696568672",
+          "containerInfo": "287696568672",
+          "service": "generativelanguage.googleapis.com"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "Generative Language API has not been used in project 287696568672 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672 then retry. If you enabled this API recently, wait a few minutes for the action to propagate to our systems and retry."
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.Help",
+        "links": [
+          {
+            "description": "Google developers console API activation",
+            "url": "https://console.developers.google.com/apis/api/generativelanguage.googleapis.com/overview?project=287696568672"
+          }
+        ]
+      }
+    ]
+  }
+}
+

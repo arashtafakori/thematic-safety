@@ -4,9 +4,9 @@ import pandas as pd
 import os
 from tkinter import ttk
 
-from pages.settings import SettingsFrame
-from pages.step_1_standard_raw_data import RawDataFrame
-from pages.step_2_phase_1_familiarization import Phase1FamiliarizationFrame
+from pages.settings_page import SettingsFrame
+from pages.step_1_standard_raw_data_page import RawDataFrame
+from pages.step_2_phase_1_familiarization_page import Phase1FamiliarizationFrame
 
 
 class ThematicApp:

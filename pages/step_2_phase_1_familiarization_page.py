@@ -7,21 +7,15 @@ from tkinter import messagebox, ttk
 import pandas as pd
 from openpyxl import Workbook, load_workbook
 
-from .chat import ChatPanel
-from .prompt import PromptTab
+from .base_step_page import BaseStepPage
 
 
-class Phase1FamiliarizationFrame(tk.Frame):
+class Phase1FamiliarizationFrame(BaseStepPage):
     def __init__(self, parent, *, app=None, excel_path: str | None = None):
-        super().__init__(parent, bg="#ffffff")
         self.app = app
         self.excel_path = excel_path
         self.sheet_name = "step_2_phase_1_familiarization"
         self.source_sheet_name = "step_1_standard_raw_data"
-
-        self.project_root = Path(__file__).resolve().parent.parent
-        self.prompt_config_path = self.project_root / "step_2_phase_1_familiarization.json"
-        self.prompt_data = self._load_prompt_data()
 
         self.data = self._load_source_data()
         self.table_columns = self._infer_columns()
@@ -31,17 +25,16 @@ class Phase1FamiliarizationFrame(tk.Frame):
         self.processed_text_widget: tk.Text | None = None
         self.processed_text_value = ""
 
-        self.reset_button: tk.Button | None = None
-        self.ai_button: tk.Button | None = None
+        super().__init__(
+            parent,
+            title="Phase 1 - Familiarization",
+            prompt_config_filename="step_2_phase_1_familiarization.json",
+            app=app,
+            excel_path=excel_path,
+            expect_table=False,
+        )
 
-        self.content_container: tk.Frame | None = None
-        self.chat_panel: ChatPanel | None = None
-        self.chat_visible = False
-        self.chat_built = False
-
-        self._create_widgets()
         self._populate_data_table()
-        self._configure_initial_button_states()
         self._load_existing_processed_sheet()
 
     # ------------------------------------------------------------------ #
@@ -95,74 +88,13 @@ class Phase1FamiliarizationFrame(tk.Frame):
         return pd.DataFrame(data_rows, columns=columns)
 
     # ------------------------------------------------------------------ #
-    # UI construction
+    # Tab content builders (Data / Processed data)
     # ------------------------------------------------------------------ #
-    def _create_widgets(self):
-        self._build_header()
-        self._build_main_content()
-
-    def _build_header(self):
-        header = tk.Frame(self, bg="#ffffff")
-        header.pack(fill="x", padx=10, pady=(10, 0))
-
-        tk.Label(
-            header,
-            text="Phase 1 - Familiarization",
-            font=("Arial", 14, "bold"),
-            bg="#ffffff",
-        ).pack(side="left")
-
-        buttons_frame = tk.Frame(header, bg="#ffffff")
-        buttons_frame.pack(side="right")
-
-        self.reset_button = tk.Button(
-            buttons_frame,
-            text="Reset",
-            command=self._reset_processed_data,
-            bg="#FF9800",
-            fg="white",
-            padx=10,
-        )
-        self.reset_button.pack(side="left", padx=(0, 8))
-
-        self.ai_button = tk.Button(
-            buttons_frame,
-            text="AI Agent",
-            command=self.toggle_chat_panel,
-            bg="#9C27B0",
-            fg="white",
-            padx=10,
-        )
-        self.ai_button.pack(side="left", padx=(8, 0))
-
-    def _build_main_content(self):
-        self.content_container = tk.Frame(self, bg="#ffffff")
-        self.content_container.pack(fill="both", expand=True, padx=10, pady=10)
-
-        notebooks_wrapper = tk.Frame(self.content_container, bg="#ffffff")
-        notebooks_wrapper.pack(side="left", fill="both", expand=True)
-
-        notebook = ttk.Notebook(notebooks_wrapper)
-        notebook.pack(fill="both", expand=True)
-
-        data_tab = tk.Frame(notebook, bg="#ffffff")
-        prompt_tab = tk.Frame(notebook, bg="#ffffff")
-        processed_tab = tk.Frame(notebook, bg="#ffffff")
-
-        notebook.add(data_tab, text="Data")
-        notebook.add(prompt_tab, text="Run the prompt")
-        notebook.add(processed_tab, text="Processed data")
-
+    def _build_data_tab(self, data_tab: tk.Frame):
         self.data_tree = self._create_table(data_tab, self.table_columns, table_key="data")
-        self._build_processed_text_area(processed_tab)
 
-        prompt_panel = PromptTab(
-            prompt_tab,
-            self.prompt_config_path,
-            parent_frame=self,
-            expect_table=False,
-        )
-        prompt_panel.pack(fill="both", expand=True)
+    def _build_processed_tab(self, processed_tab: tk.Frame):
+        self._build_processed_text_area(processed_tab)
 
     def _create_table(self, parent, columns, table_key: str):
         table_frame = tk.Frame(parent, bg="#ffffff")
@@ -471,13 +403,6 @@ class Phase1FamiliarizationFrame(tk.Frame):
             else:
                 widget.insert("end", part, tuple(tags))
 
-    # ------------------------------------------------------------------ #
-    # Button state + actions
-    # ------------------------------------------------------------------ #
-    def _configure_initial_button_states(self):
-        if self.reset_button:
-            self.reset_button.config(state="disabled")
-
     def _reset_processed_data(self):
         self._set_processed_text("")
 
@@ -485,53 +410,4 @@ class Phase1FamiliarizationFrame(tk.Frame):
             self.reset_button.config(state="disabled")
         self._clear_processed_sheet()
         self._notify_phase_reset()
-
-    # ------------------------------------------------------------------ #
-    # Chat panel
-    # ------------------------------------------------------------------ #
-    def toggle_chat_panel(self):
-        if self.content_container is None:
-            return
-
-        if self.chat_visible:
-            if self.chat_panel is not None:
-                self.chat_panel.pack_forget()
-            if self.ai_button:
-                self.ai_button.config(text="AI Agent")
-            self.chat_visible = False
-            return
-
-        if not self.chat_built:
-            self._build_chat_panel()
-
-        if self.chat_panel is not None:
-            self.chat_panel.pack(side="right", fill="y", padx=(10, 0))
-
-        if self.ai_button:
-            self.ai_button.config(text="Close AI Agent")
-        self.chat_visible = True
-
-    def _build_chat_panel(self):
-        if self.content_container is None:
-            return
-        if self.chat_panel is None:
-            self.chat_panel = ChatPanel(self.content_container)
-        self.chat_built = True
-
-    # ------------------------------------------------------------------ #
-    # Prompt persistence
-    # ------------------------------------------------------------------ #
-    def _load_prompt_data(self):
-        if not self.prompt_config_path.exists():
-            return {"prompt": ""}
-
-        try:
-            with self.prompt_config_path.open("r", encoding="utf-8") as f:
-                data = json.load(f)
-        except (json.JSONDecodeError, OSError):
-            return {"prompt": ""}
-
-        if not isinstance(data, dict):
-            return {"prompt": ""}
-        return data
 
