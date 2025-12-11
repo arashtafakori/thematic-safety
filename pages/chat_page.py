@@ -23,12 +23,21 @@ class ChatPanel(tk.Frame):
         self,
         parent,
         *,
-        title: str = "AI Agent",
+        title: str = "Chat",
+        app=None,
+        in_main_panel=False,
     ):
-        super().__init__(parent, bg="#f5f3ff", width=280, relief="groove", borderwidth=1)
-        self.pack_propagate(False)
+        # Use different styling based on where it's displayed
+        if in_main_panel:
+            super().__init__(parent, bg="#ffffff")
+            self.pack_propagate(True)  # Allow resizing in main panel
+        else:
+            super().__init__(parent, bg="#f5f3ff", width=280, relief="groove", borderwidth=1)
+            self.pack_propagate(False)  # Fixed size for side panel
 
         self._title = title
+        self._app = app
+        self._in_main_panel = in_main_panel
 
         # Settings
         self.project_root = Path(__file__).resolve().parent.parent
@@ -142,14 +151,17 @@ class ChatPanel(tk.Frame):
     # UI
     # ------------------------------------------------------------------ #
     def _build_ui(self):
-        header_frame = tk.Frame(self, bg="#f5f3ff")
+        # Use appropriate background color
+        bg_color = "#ffffff" if self._in_main_panel else "#f5f3ff"
+
+        header_frame = tk.Frame(self, bg=bg_color)
         header_frame.pack(fill="x", padx=10, pady=(10, 5))
 
         header_label = tk.Label(
             header_frame,
             text=self._title,
             font=("Arial", 12, "bold"),
-            bg="#f5f3ff",
+            bg=bg_color,
         )
         header_label.pack(side="left")
 
@@ -157,15 +169,27 @@ class ChatPanel(tk.Frame):
             header_frame,
             text="🗑",
             command=self._clear_messages,
-            bg="#f5f3ff",
+            bg=bg_color,
             fg="#333333",
             relief="flat",
             font=("Arial", 12),
         )
         clear_button.pack(side="right")
 
+        # Close button to go back to main content
+        close_button = tk.Button(
+            header_frame,
+            text="✕",
+            command=self._close_chat,
+            bg=bg_color,
+            fg="#333333",
+            relief="flat",
+            font=("Arial", 12),
+        )
+        close_button.pack(side="right", padx=(5, 0))
+
         # Messages area with scrollbar
-        messages_frame = tk.Frame(self, bg="#f5f3ff")
+        messages_frame = tk.Frame(self, bg=bg_color)
         messages_frame.pack(fill="both", expand=True, padx=10, pady=(0, 10))
 
         self.messages_text = tk.Text(
@@ -188,7 +212,7 @@ class ChatPanel(tk.Frame):
         self.messages_text.configure(yscrollcommand=messages_scrollbar.set)
 
         # Input area
-        input_frame = tk.Frame(self, bg="#f5f3ff")
+        input_frame = tk.Frame(self, bg=bg_color)
         input_frame.pack(fill="x", padx=10, pady=(0, 6))
 
         # Frame for Text widget and Scrollbar
@@ -204,7 +228,7 @@ class ChatPanel(tk.Frame):
         self.prompt_entry.configure(yscrollcommand=scrollbar.set)
 
         # Send button under the prompt input
-        send_frame = tk.Frame(self, bg="#f5f3ff")
+        send_frame = tk.Frame(self, bg=bg_color)
         send_frame.pack(fill="x", padx=10, pady=(0, 8))
 
         self.send_button = tk.Button(
@@ -217,10 +241,10 @@ class ChatPanel(tk.Frame):
         self.send_button.pack(side="right")
 
         # Provider / model dropdowns
-        options_frame = tk.Frame(self, bg="#f5f3ff")
+        options_frame = tk.Frame(self, bg=bg_color)
         options_frame.pack(fill="x", padx=10, pady=(0, 10))
 
-        tk.Label(options_frame, text="Provider", bg="#f5f3ff", anchor="w").grid(
+        tk.Label(options_frame, text="Provider", bg=bg_color, anchor="w").grid(
             row=0, column=0, sticky="w", pady=(0, 5)
         )
         self.provider_combo = ttk.Combobox(
@@ -231,7 +255,7 @@ class ChatPanel(tk.Frame):
         self.provider_combo.grid(row=0, column=1, sticky="ew", padx=(8, 0), pady=(0, 5))
         self.provider_combo.bind("<<ComboboxSelected>>", self._on_provider_change)
 
-        tk.Label(options_frame, text="Model", bg="#f5f3ff", anchor="w").grid(
+        tk.Label(options_frame, text="Model", bg=bg_color, anchor="w").grid(
             row=1, column=0, sticky="w"
         )
         self.model_combo = ttk.Combobox(
@@ -480,4 +504,9 @@ class ChatPanel(tk.Frame):
         self.messages_text.configure(state="normal")
         self.messages_text.delete("1.0", "end")
         self.messages_text.configure(state="disabled")
+
+    def _close_chat(self):
+        """Close the chat panel and return to main content"""
+        if self._app:
+            self._app.close_chat_panel()
 

@@ -5,7 +5,6 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk
 
-from .chat_widget import ChatPanel
 from .prompt_widget import PromptTab
 
 
@@ -47,12 +46,8 @@ class BaseStepPage(tk.Frame):
         self.prompt_data = self._load_prompt_data()
 
         self.reset_button: tk.Button | None = None
-        self.ai_button: tk.Button | None = None
 
         self.content_container: tk.Frame | None = None
-        self.chat_panel: ChatPanel | None = None
-        self.chat_visible = False
-        self.chat_built = False
 
         self._create_widgets()
         self._configure_initial_button_states()
@@ -88,16 +83,6 @@ class BaseStepPage(tk.Frame):
             padx=10,
         )
         self.reset_button.pack(side="left", padx=(0, 8))
-
-        self.ai_button = tk.Button(
-            buttons_frame,
-            text="AI Agent",
-            command=self.toggle_chat_panel,
-            bg="#9C27B0",
-            fg="white",
-            padx=10,
-        )
-        self.ai_button.pack(side="left", padx=(8, 0))
 
     def _build_main_content(self):
         self.content_container = tk.Frame(self, bg="#ffffff")
@@ -148,38 +133,6 @@ class BaseStepPage(tk.Frame):
     def _configure_initial_button_states(self):
         if self.reset_button:
             self.reset_button.config(state="disabled")
-
-    # ------------------------------------------------------------------ #
-    # Chat panel
-    # ------------------------------------------------------------------ #
-    def toggle_chat_panel(self):
-        if self.content_container is None:
-            return
-
-        if self.chat_visible:
-            if self.chat_panel is not None:
-                self.chat_panel.pack_forget()
-            if self.ai_button:
-                self.ai_button.config(text="AI Agent")
-            self.chat_visible = False
-            return
-
-        if not self.chat_built:
-            self._build_chat_panel()
-
-        if self.chat_panel is not None:
-            self.chat_panel.pack(side="right", fill="y", padx=(10, 0))
-
-        if self.ai_button:
-            self.ai_button.config(text="Close AI Agent")
-        self.chat_visible = True
-
-    def _build_chat_panel(self):
-        if self.content_container is None:
-            return
-        if self.chat_panel is None:
-            self.chat_panel = ChatPanel(self.content_container)
-        self.chat_built = True
 
     # ------------------------------------------------------------------ #
     # Prompt persistence
