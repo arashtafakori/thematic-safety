@@ -3,9 +3,11 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
+from services.ollama_service import OllamaService
+
 
 class SettingsFrame(tk.Frame):
-    """Settings UI that lets the user configure Deepseek."""
+    """Settings UI that lets the user configure Deepseek and Ollama."""
 
     def __init__(self, parent):
         super().__init__(parent, bg="#ffffff")
@@ -28,7 +30,7 @@ class SettingsFrame(tk.Frame):
     # Settings load/save helpers
     # ------------------------------------------------------------------ #
     def _default_settings(self):
-        """Return default settings structure for Deepseek."""
+        """Return default settings structure for all providers."""
         return {
             "selected_provider": "deepseek",
             "providers": {
@@ -36,6 +38,11 @@ class SettingsFrame(tk.Frame):
                     "api_key": "",
                     "models": ["deepseek-chat"],
                     "selected_model": "deepseek-chat",
+                },
+                "ollama": {
+                    "host": "http://localhost:11434",
+                    "models": [],
+                    "selected_model": "",
                 },
             },
         }
@@ -62,7 +69,11 @@ class SettingsFrame(tk.Frame):
             incoming = providers_in.get(key, {})
             if isinstance(incoming, dict):
                 # Common fields
-                cfg["api_key"] = incoming.get("api_key", cfg.get("api_key", ""))
+                if "api_key" in cfg:
+                    cfg["api_key"] = incoming.get("api_key", cfg.get("api_key", ""))
+
+                if "host" in cfg:
+                    cfg["host"] = incoming.get("host", cfg.get("host", ""))
 
                 models = incoming.get("models")
                 if isinstance(models, list) and models:
@@ -97,10 +108,14 @@ class SettingsFrame(tk.Frame):
         self.notebook.pack(fill="both", expand=True, padx=10, pady=10)
 
         # Create a tab for Deepseek
-        provider_key = "deepseek"
-        tab_frame = tk.Frame(self.notebook, bg="#ffffff", padx=15, pady=15)
-        self.notebook.add(tab_frame, text=provider_key.capitalize(), sticky="nsew")
-        self._create_widgets_for_provider(provider_key, tab_frame)
+        deepseek_tab = tk.Frame(self.notebook, bg="#ffffff", padx=15, pady=15)
+        self.notebook.add(deepseek_tab, text="Deepseek", sticky="nsew")
+        self._create_deepseek_widgets(deepseek_tab)
+
+        # Create a tab for Ollama
+        ollama_tab = tk.Frame(self.notebook, bg="#ffffff", padx=15, pady=15)
+        self.notebook.add(ollama_tab, text="Ollama", sticky="nsew")
+        self._create_ollama_widgets(ollama_tab)
 
         # Set initial tab
         self.notebook.select(0)
@@ -115,12 +130,12 @@ class SettingsFrame(tk.Frame):
             font=("Arial", 11),
         ).pack(pady=(0, 20))
 
-    def _create_widgets_for_provider(self, provider_key: str, parent: tk.Frame):
-        """Create configuration widgets for a single provider tab."""
-
+    def _create_deepseek_widgets(self, parent: tk.Frame):
+        """Create configuration widgets for Deepseek provider."""
+        provider_key = "deepseek"
         widgets: dict[str, object] = {}
 
-        # Deepseek: keep using API key
+        # API key
         api_frame = tk.Frame(parent, bg="#ffffff")
         api_frame.pack(fill="x")
 
@@ -152,33 +167,34 @@ class SettingsFrame(tk.Frame):
         scrollbar.pack(side="right", fill="y")
         listbox.configure(yscrollcommand=scrollbar.set)
 
-        # Model list buttons
-        buttons_frame = tk.Frame(models_frame, bg="#ffffff")
-        buttons_frame.grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        # Model list buttons - Only for Deepseek
+        if provider_key == "deepseek":
+            buttons_frame = tk.Frame(models_frame, bg="#ffffff")
+            buttons_frame.grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 0))
 
-        tk.Button(
-            buttons_frame,
-            text="Add model",
-            command=lambda: self._add_model(provider_key),
-            bg="#4CAF50",
-            fg="white",
-        ).pack(side="left")
+            tk.Button(
+                buttons_frame,
+                text="Add model",
+                command=lambda: self._add_model(provider_key),
+                bg="#4CAF50",
+                fg="white",
+            ).pack(side="left")
 
-        tk.Button(
-            buttons_frame,
-            text="Edit model",
-            command=lambda: self._edit_model(provider_key),
-            bg="#FFC107",
-            fg="black",
-        ).pack(side="left", padx=(10, 0))
+            tk.Button(
+                buttons_frame,
+                text="Edit model",
+                command=lambda: self._edit_model(provider_key),
+                bg="#FFC107",
+                fg="black",
+            ).pack(side="left", padx=(10, 0))
 
-        tk.Button(
-            buttons_frame,
-            text="Delete model",
-            command=lambda: self._delete_model(provider_key),
-            bg="#F44336",
-            fg="white",
-        ).pack(side="left", padx=(10, 0))
+            tk.Button(
+                buttons_frame,
+                text="Delete model",
+                command=lambda: self._delete_model(provider_key),
+                bg="#F44336",
+                fg="white",
+            ).pack(side="left", padx=(10, 0))
 
         models_frame.columnconfigure(0, weight=1)
         models_frame.rowconfigure(1, weight=1)
@@ -186,6 +202,133 @@ class SettingsFrame(tk.Frame):
         # Store widgets for later access
         widgets["listbox"] = listbox
         self.provider_widgets[provider_key] = widgets
+
+    def _create_ollama_widgets(self, parent: tk.Frame):
+        """Create configuration widgets for Ollama provider."""
+        provider_key = "ollama"
+        widgets: dict[str, object] = {}
+
+        # Host URL
+        host_frame = tk.Frame(parent, bg="#ffffff")
+        host_frame.pack(fill="x")
+
+        tk.Label(host_frame, text="Host URL", bg="#ffffff", anchor="w").grid(
+            row=0, column=0, sticky="w"
+        )
+        host_var = tk.StringVar(value="http://localhost:11434")
+        host_entry = tk.Entry(host_frame, textvariable=host_var)
+        host_entry.grid(row=0, column=1, sticky="ew", padx=(10, 0))
+        host_frame.columnconfigure(1, weight=1)
+
+        widgets["host_var"] = host_var
+
+        # Status indicator
+        status_frame = tk.Frame(parent, bg="#ffffff")
+        status_frame.pack(fill="x", pady=(10, 0))
+
+        status_var = tk.StringVar(value="Status: Unknown")
+        status_label = tk.Label(status_frame, textvariable=status_var, bg="#ffffff", fg="#666666")
+        status_label.pack(side="left")
+
+        tk.Button(
+            status_frame,
+            text="Check Connection",
+            command=lambda: self._check_ollama_connection(host_var, status_var),
+            bg="#9E9E9E",
+            fg="white",
+        ).pack(side="right")
+
+        widgets["status_var"] = status_var
+
+        # Running models section
+        models_frame = tk.Frame(parent, bg="#ffffff")
+        models_frame.pack(fill="both", expand=True, pady=(20, 10))
+
+        models_header_frame = tk.Frame(models_frame, bg="#ffffff")
+        models_header_frame.grid(row=0, column=0, columnspan=2, sticky="ew")
+
+        tk.Label(models_header_frame, text="Running Models", bg="#ffffff", anchor="w", font=("Arial", 10, "bold")).pack(side="left")
+
+        tk.Button(
+            models_header_frame,
+            text="🔄 Refresh",
+            command=lambda: self._refresh_ollama_models(host_var),
+            bg="#2196F3",
+            fg="white",
+        ).pack(side="right")
+
+        list_frame = tk.Frame(models_frame, bg="#ffffff")
+        list_frame.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(5, 0))
+
+        listbox = tk.Listbox(list_frame, height=6)
+        listbox.pack(side="left", fill="both", expand=True)
+
+        scrollbar = tk.Scrollbar(list_frame, orient="vertical", command=listbox.yview)
+        scrollbar.pack(side="right", fill="y")
+        listbox.configure(yscrollcommand=scrollbar.set)
+
+        models_frame.columnconfigure(0, weight=1)
+        models_frame.rowconfigure(1, weight=1)
+
+        # Info label
+        tk.Label(
+            parent,
+            text="Tip: Run 'ollama ps' in terminal to see running models.\nRun 'ollama run <model>' to start a model.",
+            bg="#ffffff",
+            fg="#888888",
+            font=("Arial", 9),
+            justify="left",
+        ).pack(anchor="w", pady=(10, 0))
+
+        # Store widgets for later access
+        widgets["listbox"] = listbox
+        self.provider_widgets[provider_key] = widgets
+
+    def _check_ollama_connection(self, host_var: tk.StringVar, status_var: tk.StringVar):
+        """Check if Ollama is running and update status."""
+        host = host_var.get().strip()
+        if OllamaService.is_available(host):
+            status_var.set("Status: ✓ Connected")
+        else:
+            status_var.set("Status: ✗ Not connected")
+
+    def _refresh_ollama_models(self, host_var: tk.StringVar):
+        """Refresh the list of running models from Ollama."""
+        host = host_var.get().strip()
+        listbox = self.provider_widgets.get("ollama", {}).get("listbox")
+
+        if listbox is None:
+            return
+
+        try:
+            running_models = OllamaService.get_running_models(host)
+            listbox.delete(0, "end")
+
+            if not running_models:
+                # If no running models, try to get local models instead
+                local_models = OllamaService.get_local_models(host)
+                for model_info in local_models:
+                    model_name = model_info.get("name", "")
+                    if model_name:
+                        listbox.insert("end", model_name)
+
+                if not local_models:
+                    messagebox.showinfo(
+                        "Ollama",
+                        "No models found. Run 'ollama pull <model>' to download a model."
+                    )
+            else:
+                for model_info in running_models:
+                    model_name = model_info.get("name", "")
+                    if model_name:
+                        listbox.insert("end", model_name)
+
+            # Update settings with discovered models (in memory only for the listbox)
+            # We don't save these to settings.json permanently as a hardcoded list
+            pass
+
+        except RuntimeError as e:
+            messagebox.showerror("Ollama", str(e))
 
     def _populate_all_tabs_from_settings(self):
         """Load data from self.settings into the widgets of all tabs."""
@@ -197,20 +340,26 @@ class SettingsFrame(tk.Frame):
             if isinstance(api_var, tk.StringVar):
                 api_var.set(provider_cfg.get("api_key", ""))
 
-            # Populate models list
-            listbox = widgets["listbox"]
-            models = provider_cfg.get("models", [])
-            listbox.delete(0, "end")
-            for model in models:
-                listbox.insert("end", model)
+            # Ollama: Host
+            host_var = widgets.get("host_var")
+            if isinstance(host_var, tk.StringVar):
+                host_var.set(provider_cfg.get("host", "http://localhost:11434"))
 
-            # Set selection
-            selected_model = provider_cfg.get("selected_model")
-            if selected_model and selected_model in models:
-                index = models.index(selected_model)
-                listbox.selection_clear(0, "end")
-                listbox.selection_set(index)
-                listbox.see(index)
+            # Populate models list
+            listbox = widgets.get("listbox")
+            if listbox:
+                models = provider_cfg.get("models", [])
+                listbox.delete(0, "end")
+                for model in models:
+                    listbox.insert("end", model)
+
+                # Set selection
+                selected_model = provider_cfg.get("selected_model")
+                if selected_model and selected_model in models:
+                    index = models.index(selected_model)
+                    listbox.selection_clear(0, "end")
+                    listbox.selection_set(index)
+                    listbox.see(index)
 
     # ------------------------------------------------------------------ #
     # Model list operations
@@ -272,9 +421,12 @@ class SettingsFrame(tk.Frame):
         if self.notebook is None:
             return
 
-        # Only one provider now
-        selected_provider = "deepseek"
-        self.settings["selected_provider"] = selected_provider
+        # Determine selected provider from current tab
+        current_tab = self.notebook.index(self.notebook.select())
+        if current_tab == 0:
+            self.settings["selected_provider"] = "deepseek"
+        else:
+            self.settings["selected_provider"] = "ollama"
 
         # Ensure providers container exists
         providers = self.settings.setdefault("providers", {})
@@ -285,24 +437,37 @@ class SettingsFrame(tk.Frame):
             if provider_cfg is None or not isinstance(provider_cfg, dict):
                 provider_cfg = {}
                 providers[provider_key] = provider_cfg
-            listbox = widgets["listbox"]
+
+            listbox = widgets.get("listbox")
 
             # Get models and selected model
-            models = list(listbox.get(0, "end"))
-            selected_indices = listbox.curselection()
-            selected_model = ""
-            if selected_indices:
-                selected_model = models[selected_indices[0]]
-            elif models:
-                selected_model = models[0]
+            if listbox:
+                # For Ollama, we don't save the full model list back to settings.json
+                # because it's dynamic. We only save the selected model.
+                if provider_key == "ollama":
+                    models = []  # Don't persist dynamic models list
+                else:
+                    models = list(listbox.get(0, "end"))
+                
+                selected_indices = listbox.curselection()
+                selected_model = ""
+                if selected_indices:
+                    # Get the actual model name from the listbox
+                    selected_model = listbox.get(selected_indices[0])
+                elif provider_key != "ollama" and models:
+                    selected_model = models[0]
 
-            # Update settings dict
+                provider_cfg["models"] = models
+                provider_cfg["selected_model"] = selected_model
+
+            # Update provider-specific settings
             api_var = widgets.get("api_key_var")
             if isinstance(api_var, tk.StringVar):
                 provider_cfg["api_key"] = api_var.get().strip()
 
-            provider_cfg["models"] = models
-            provider_cfg["selected_model"] = selected_model
+            host_var = widgets.get("host_var")
+            if isinstance(host_var, tk.StringVar):
+                provider_cfg["host"] = host_var.get().strip()
 
         # Write to file
         try:

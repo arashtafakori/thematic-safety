@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional
 import tkinter as tk
 
 from services.deepseek_service import DeepseekService
+from services.ollama_service import OllamaService
 
 
 class PromptEditor(tk.Toplevel):
@@ -186,7 +187,13 @@ class PromptEditor(tk.Toplevel):
         provider_keys = list(providers.keys())
 
         if not provider_keys:
-            provider_keys = ["deepseek"]
+            provider_keys = ["deepseek", "ollama"]
+
+        # Ensure both providers are always available
+        if "deepseek" not in provider_keys:
+            provider_keys.insert(0, "deepseek")
+        if "ollama" not in provider_keys:
+            provider_keys.append("ollama")
 
         if self.provider_combo is not None:
             self.provider_combo["values"] = provider_keys
@@ -203,7 +210,21 @@ class PromptEditor(tk.Toplevel):
         provider_key = self.provider_var.get() or "deepseek"
         cfg = providers.get(provider_key, {})
 
-        models = cfg.get("models") or []
+        if provider_key == "ollama":
+            # For Ollama, fetch models dynamically
+            host = cfg.get("host", "http://localhost:11434")
+            try:
+                models_info = OllamaService.get_running_models(host)
+                if not models_info:
+                    models_info = OllamaService.get_local_models(host)
+                
+                models = [m.get("name") for m in models_info if m.get("name")]
+                if not models:
+                    models = []
+            except Exception:
+                models = []
+        else:
+            models = cfg.get("models") or []
 
         if self.model_combo is not None:
             self.model_combo["values"] = models
@@ -477,7 +498,13 @@ class PromptTab(tk.Frame):
         provider_keys = list(providers.keys())
 
         if not provider_keys:
-            provider_keys = ["deepseek"]
+            provider_keys = ["deepseek", "ollama"]
+
+        # Ensure both providers are always available
+        if "deepseek" not in provider_keys:
+            provider_keys.insert(0, "deepseek")
+        if "ollama" not in provider_keys:
+            provider_keys.append("ollama")
 
         if self.provider_combo is not None:
             self.provider_combo["values"] = provider_keys
@@ -494,7 +521,21 @@ class PromptTab(tk.Frame):
         provider_key = self.provider_var.get() or "deepseek"
         cfg = providers.get(provider_key, {})
 
-        models = cfg.get("models") or []
+        if provider_key == "ollama":
+            # For Ollama, fetch models dynamically
+            host = cfg.get("host", "http://localhost:11434")
+            try:
+                models_info = OllamaService.get_running_models(host)
+                if not models_info:
+                    models_info = OllamaService.get_local_models(host)
+                
+                models = [m.get("name") for m in models_info if m.get("name")]
+                if not models:
+                    models = []
+            except Exception:
+                models = []
+        else:
+            models = cfg.get("models") or []
 
         if self.model_combo is not None:
             self.model_combo["values"] = models
@@ -721,6 +762,8 @@ class PromptTab(tk.Frame):
     def _create_service(self, provider_key: str, model_name: Optional[str]):
         if provider_key == "deepseek":
             return DeepseekService(settings_path=str(self.settings_path), model=model_name)
+        if provider_key == "ollama":
+            return OllamaService(settings_path=str(self.settings_path), model=model_name)
         raise ValueError(f"Unknown provider: {provider_key}")
 
     def _extract_response_text(self, response: Dict[str, Any]) -> str:

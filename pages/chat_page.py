@@ -7,6 +7,7 @@ from tkinter import messagebox, ttk
 from typing import Optional
 
 from services.deepseek_service import DeepseekService
+from services.ollama_service import OllamaService
 
 
 class ChatPanel(tk.Frame):
@@ -107,6 +108,11 @@ IMPORTANT RULES:
                     "models": [DeepseekService.DEFAULT_MODEL],
                     "selected_model": DeepseekService.DEFAULT_MODEL,
                 },
+                "ollama": {
+                    "host": OllamaService.DEFAULT_HOST,
+                    "models": [],
+                    "selected_model": "",
+                },
             },
         }
 
@@ -130,7 +136,14 @@ IMPORTANT RULES:
         for key, cfg in merged["providers"].items():
             incoming = providers_in.get(key, {})
             if isinstance(incoming, dict):
-                cfg["api_key"] = incoming.get("api_key", cfg["api_key"])
+                # Only try to merge api_key if it's expected (e.g. for deepseek)
+                # or safely get it if it exists.
+                if "api_key" in cfg:
+                    cfg["api_key"] = incoming.get("api_key", cfg.get("api_key", ""))
+                
+                # Merge host if applicable (ollama)
+                if "host" in cfg:
+                    cfg["host"] = incoming.get("host", cfg.get("host", ""))
 
                 models = incoming.get("models")
                 if isinstance(models, list) and models:
@@ -284,7 +297,16 @@ IMPORTANT RULES:
 
     def _init_provider_controls(self):
         providers = self.settings.get("providers", {})
-        provider_keys = list(providers.keys()) or ["deepseek"]
+        provider_keys = list(providers.keys())
+
+        if not provider_keys:
+            provider_keys = ["deepseek", "ollama"]
+
+        # Ensure both providers are always available
+        if "deepseek" not in provider_keys:
+            provider_keys.insert(0, "deepseek")
+        if "ollama" not in provider_keys:
+            provider_keys.append("ollama")
 
         if self.provider_combo is not None:
             self.provider_combo["values"] = provider_keys
@@ -301,10 +323,24 @@ IMPORTANT RULES:
         provider_key = self.provider_var.get() or "deepseek"
         cfg = providers.get(provider_key, {})
 
-        models = cfg.get("models") or []
-        if not models:
-            if provider_key == "deepseek":
-                models = [DeepseekService.DEFAULT_MODEL]
+        if provider_key == "ollama":
+            # For Ollama, fetch models dynamically
+            host = cfg.get("host", "http://localhost:11434")
+            try:
+                models_info = OllamaService.get_running_models(host)
+                if not models_info:
+                    models_info = OllamaService.get_local_models(host)
+                
+                models = [m.get("name") for m in models_info if m.get("name")]
+                if not models:
+                    models = []
+            except Exception:
+                models = []
+        else:
+            models = cfg.get("models") or []
+            if not models:
+                if provider_key == "deepseek":
+                    models = [DeepseekService.DEFAULT_MODEL]
 
         if self.model_combo is not None:
             self.model_combo["values"] = models
@@ -513,6 +549,8 @@ IMPORTANT RULES:
     def _get_service_class(self, provider_key: str):
         if provider_key == "deepseek":
             return DeepseekService
+        if provider_key == "ollama":
+            return OllamaService
         return None
 
     def _ensure_service(self, provider_key: str, model_name: Optional[str]):
