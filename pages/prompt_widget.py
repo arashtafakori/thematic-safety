@@ -305,12 +305,24 @@ class PromptTab(tk.Frame):
         content_frame = tk.Frame(self)
         content_frame.pack(fill="both", expand=True, padx=10, pady=(10, 0))
 
+        prompt_title_frame = tk.Frame(content_frame, bg="#ffffff")
+        prompt_title_frame.pack(fill="x", pady=(0, 4))
+
         tk.Label(
-            content_frame,
+            prompt_title_frame,
             text="Prompt",
             anchor="w",
             font=("Arial", 10, "bold"),
-        ).pack(anchor="w", pady=(0, 4))
+            bg="#ffffff",
+        ).pack(side="left")
+
+        tk.Button(
+            prompt_title_frame,
+            text="Save the prompt",
+            command=self._save_prompt,
+            bg="#9E9E9E",
+            fg="white",
+        ).pack(side="right")
 
         prompt_frame = tk.Frame(content_frame)
         prompt_frame.pack(fill="both", expand=True)
@@ -341,14 +353,6 @@ class PromptTab(tk.Frame):
 
         button_frame = tk.Frame(self, bg="#ffffff")
         button_frame.pack(fill="x", padx=10, pady=10)
-
-        tk.Button(
-            button_frame,
-            text="Save the prompt",
-            command=self._save_prompt,
-            bg="#4CAF50",
-            fg="white",
-        ).pack(side="right", padx=(0, 8))
 
         self._load_prompt()
 
