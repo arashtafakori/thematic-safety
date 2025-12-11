@@ -7,7 +7,7 @@
                 "deepseek-chat",
                 "deepseek-reasoner"
             ],
-            "selected_model": "deepseek-reasoner"
+            "selected_model": "deepseek-chat"
         }
     }
 }

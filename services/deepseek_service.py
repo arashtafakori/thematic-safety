@@ -40,11 +40,13 @@ class DeepseekService:
         self,
         prompt: str,
         *,
+        system_prompt: Optional[str] = None,
         extra_payload: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """
         Send a prompt to Deepseek and return the JSON response.
 
+        system_prompt can be used to set a system message that instructs the AI's behavior.
         extra_payload can be used to pass additional parameters supported by Deepseek,
         such as temperature, max_tokens, etc.
         """
@@ -54,11 +56,18 @@ class DeepseekService:
         if not self.api_key:
             raise ValueError("Deepseek API key is not configured. Please set it in the settings page.")
 
+        messages = []
+
+        # Add system message if provided
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+
+        # Add user message
+        messages.append({"role": "user", "content": prompt})
+
         body: Dict[str, Any] = {
             "model": self.model,
-            "messages": [
-                {"role": "user", "content": prompt},
-            ],
+            "messages": messages,
         }
 
         if extra_payload:

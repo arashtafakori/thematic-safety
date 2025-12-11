@@ -1,4 +1,5 @@
 import json
+import re
 import threading
 from pathlib import Path
 import tkinter as tk
@@ -11,6 +12,27 @@ from services.deepseek_service import DeepseekService
 class ChatPanel(tk.Frame):
     SEND_ICON = "\u27A4"  # ➤
     STOP_ICON = "\u25A0"  # ■
+
+    # System prompt that instructs the AI to respond in the expected JSON format
+    SYSTEM_PROMPT = """You are a helpful assistant. You must ALWAYS respond in the following JSON format:
+
+{
+  "result": {
+    "response": "Your helpful response to the user's message here",
+    "summary_of_previous_chats": "A concise summary (maximum 600 words) of the conversation so far, including key topics, decisions, and context. Leave empty string if this is the first message."
+  }
+}
+
+IMPORTANT RULES:
+1. Always respond with valid JSON in the exact format shown above.
+2. The "response" field contains your actual answer to the user.
+3. The "summary_of_previous_chats" should summarize the conversation history including:
+   - The previous summary (if provided)
+   - The latest message exchange
+   - Key topics, decisions, user preferences, and important context
+4. Keep the summary under 600 words but comprehensive enough to maintain conversation context.
+5. Do not include markdown code blocks around the JSON - just output the raw JSON.
+"""
 
     """
     Reusable chat component that talks to an LLM service.
@@ -58,6 +80,11 @@ class ChatPanel(tk.Frame):
         self._request_counter = 0
         self._cancelled_requests: set[int] = set()
         self._last_prompt = ""
+
+        # Conversation context for history management
+        self._latest_message = ""
+        self._latest_response = ""
+        self._summary_of_previous_chats = ""
 
         self.messages_text: Optional[tk.Text] = None
         self.prompt_entry: Optional[tk.Entry] = None
@@ -175,18 +202,6 @@ class ChatPanel(tk.Frame):
             font=("Arial", 12),
         )
         clear_button.pack(side="right")
-
-        # Close button to go back to main content
-        close_button = tk.Button(
-            header_frame,
-            text="✕",
-            command=self._close_chat,
-            bg=bg_color,
-            fg="#333333",
-            relief="flat",
-            font=("Arial", 12),
-        )
-        close_button.pack(side="right", padx=(5, 0))
 
         # Messages area with scrollbar
         messages_frame = tk.Frame(self, bg=bg_color)
@@ -418,6 +433,81 @@ class ChatPanel(tk.Frame):
         self.update()  # Required for clipboard to persist
 
     # ------------------------------------------------------------------ #
+    # Chat context management
+    # ------------------------------------------------------------------ #
+    def _build_chat_request(self, new_message: str) -> dict:
+        """Build the request payload with conversation context."""
+        return {
+            "new_message": new_message,
+            "latest_message": self._latest_message,
+            "latest_response": self._latest_response,
+            "summary_of_previous_chats": self._summary_of_previous_chats,
+        }
+
+    def _build_full_prompt(self, chat_request: dict) -> str:
+        """Build the full prompt with conversation context."""
+        parts = []
+
+        # Add context from previous conversations
+        if chat_request["summary_of_previous_chats"]:
+            parts.append(f"[Summary of previous conversations]:\n{chat_request['summary_of_previous_chats']}")
+
+        if chat_request["latest_message"] and chat_request["latest_response"]:
+            parts.append(f"[Previous user message]:\n{chat_request['latest_message']}")
+            parts.append(f"[Previous AI response]:\n{chat_request['latest_response']}")
+
+        parts.append(f"[Current user message]:\n{chat_request['new_message']}")
+
+        return "\n\n".join(parts)
+
+    def _parse_chat_response(self, raw_text: str) -> dict:
+        """Parse the AI response to extract response and summary."""
+        # Try to parse as JSON
+        try:
+            # Remove markdown code blocks if present
+            text = raw_text.strip()
+            if text.startswith("```json"):
+                text = text[7:]
+            elif text.startswith("```"):
+                text = text[3:]
+            if text.endswith("```"):
+                text = text[:-3]
+            text = text.strip()
+
+            parsed = json.loads(text)
+
+            # Handle the expected format: {"result": {"response": "...", "summary_of_previous_chats": "..."}}
+            if "result" in parsed and isinstance(parsed["result"], dict):
+                result = parsed["result"]
+                return {
+                    "response": result.get("response", ""),
+                    "summary_of_previous_chats": result.get("summary_of_previous_chats", ""),
+                }
+
+            # Handle alternative format: {"response": "...", "summary_of_previous_chats": "..."}
+            if "response" in parsed:
+                return {
+                    "response": parsed.get("response", ""),
+                    "summary_of_previous_chats": parsed.get("summary_of_previous_chats", ""),
+                }
+
+        except (json.JSONDecodeError, KeyError, TypeError):
+            pass
+
+        # Fallback: treat entire response as the response text
+        return {
+            "response": raw_text,
+            "summary_of_previous_chats": self._summary_of_previous_chats,  # Keep previous summary
+        }
+
+    def _update_conversation_context(self, user_message: str, ai_response: str, new_summary: str):
+        """Update the conversation context after a successful exchange."""
+        self._latest_message = user_message
+        self._latest_response = ai_response
+        if new_summary:
+            self._summary_of_previous_chats = new_summary
+
+    # ------------------------------------------------------------------ #
     # LLM interaction
     # ------------------------------------------------------------------ #
     def _get_service_class(self, provider_key: str):
@@ -455,14 +545,30 @@ class ChatPanel(tk.Frame):
             if self._service is None:
                 raise RuntimeError("LLM service is not available.")
 
-            response = self._service.generate_content(prompt)
-            text = self._extract_response_text(response)
+            # Build context-aware request
+            chat_request = self._build_chat_request(prompt)
+            full_prompt = self._build_full_prompt(chat_request)
+
+            # Send the request with system prompt
+            response = self._service.generate_content(
+                full_prompt,
+                system_prompt=self.SYSTEM_PROMPT,
+            )
+            raw_text = self._extract_response_text(response)
 
             if request_id in self._cancelled_requests:
                 self._cancelled_requests.discard(request_id)
                 return
 
-            self.after(0, lambda: self._handle_ai_response(text, False, request_id))
+            # Parse the response to extract response and summary
+            parsed_result = self._parse_chat_response(raw_text)
+            response_text = parsed_result["response"]
+            new_summary = parsed_result["summary_of_previous_chats"]
+
+            # Update conversation context
+            self._update_conversation_context(prompt, response_text, new_summary)
+
+            self.after(0, lambda: self._handle_ai_response(response_text, False, request_id))
         except Exception as exc:  # noqa: BLE001
             if request_id in self._cancelled_requests:
                 self._cancelled_requests.discard(request_id)
@@ -523,14 +629,14 @@ class ChatPanel(tk.Frame):
         self._append_message(author, text)
 
     def _clear_messages(self):
+        """Clear all messages and reset conversation context."""
         if self.messages_text is None:
             return
         self.messages_text.configure(state="normal")
         self.messages_text.delete("1.0", "end")
         self.messages_text.configure(state="disabled")
 
-    def _close_chat(self):
-        """Close the chat panel and return to main content"""
-        if self._app:
-            self._app.close_chat_panel()
-
+        # Reset conversation context when clearing messages
+        self._latest_message = ""
+        self._latest_response = ""
+        self._summary_of_previous_chats = ""

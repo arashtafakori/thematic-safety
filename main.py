@@ -6,6 +6,7 @@ from tkinter import ttk
 
 from pages.settings_page import SettingsFrame
 from pages.about_page import AboutFrame
+from pages.home_page import HomeFrame
 from pages.step_1_standard_raw_data_page import RawDataFrame
 from pages.step_2_phase_1_familiarization_page import Phase1FamiliarizationFrame
 from pages.step_3_phase_2_coding_page import Phase2CodingFrame
@@ -50,6 +51,9 @@ class ThematicApp:
         
         # Create persistent settings panel (hidden initially)
         self._create_persistent_settings_panel()
+
+        # Show home page on startup
+        self.update_right_panel("Home")
 
     def create_layout(self):
         """Create the main 2-column layout"""
@@ -253,6 +257,7 @@ class ThematicApp:
 
         # For pages without persistent panels (placeholders), create temporary content
         persistent_pages = [
+            "Home",
             "Standard raw data",
             "Phase 1- Familiarization",
             "Phase 2- Coding",
@@ -285,6 +290,11 @@ class ThematicApp:
         about_frame = AboutFrame(self.right_content_frame)
         self.page_panels["About"] = about_frame
         # Don't pack it yet - it will be shown when user clicks About
+
+        # Create persistent home panel
+        home_frame = HomeFrame(self.right_content_frame)
+        self.page_panels["Home"] = home_frame
+        # Don't pack it yet - it will be shown on startup
 
     def _create_persistent_step_pages(self):
         """Create persistent step pages after Excel data is loaded"""
@@ -381,13 +391,13 @@ class ThematicApp:
         """Show a specific persistent page"""
         self._hide_all_pages()
         self.chat_visible = False
-        self.ai_agent_button.config(text="Chat", bg="#9C27B0")
         self.current_page_name = page_name
 
-        # Create title for right panel
-        right_title = tk.Label(self.right_content_frame, text=f"{page_name}",
-                               font=("Arial", 14, "bold"), bg="#ffffff")
-        right_title.pack(pady=10)
+        # Create title for right panel (except for Home page)
+        if page_name != "Home":
+            right_title = tk.Label(self.right_content_frame, text=f"{page_name}",
+                                   font=("Arial", 14, "bold"), bg="#ffffff")
+            right_title.pack(pady=10)
 
         # Show the persistent page panel if it exists
         if page_name in self.page_panels:
@@ -396,9 +406,9 @@ class ThematicApp:
         return False
 
     def toggle_chat_panel(self):
-        """Toggle the visibility of the Chat panel"""
+        """Show the Chat panel (do nothing if already visible)"""
         if self.chat_visible:
-            self.close_chat_panel()
+            # Do nothing if chat is already visible
             return
 
         # Hide all pages but don't destroy them
@@ -407,24 +417,6 @@ class ThematicApp:
         # Show the persistent chat panel
         self.chat_panel.pack(fill="both", expand=True)
         self.chat_visible = True
-        self.ai_agent_button.config(text="Close Chat", bg="#7B1FA2")
-
-    def close_chat_panel(self):
-        """Close the chat panel and return to previous or default phase"""
-        if self.chat_panel:
-            # Hide the chat panel instead of destroying it
-            self.chat_panel.pack_forget()
-
-        self.chat_visible = False
-        self.ai_agent_button.config(text="Chat", bg="#9C27B0")
-
-        # Return to previous page if it exists, otherwise default
-        if self.current_page_name and self.current_page_name in self.page_panels:
-            self.update_right_panel(self.current_page_name)
-        elif self.excel_data is not None:
-            self.update_right_panel("Standard raw data")
-        else:
-            self.update_right_panel("Settings")
 
     def enable_phase_button(self, phase_name):
         """Enable a specific phase button"""
