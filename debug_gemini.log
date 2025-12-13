@@ -1,0 +1,132 @@
+[2025-12-13T15:39:10.050062] Starting Gemini request...
+[2025-12-13T15:39:10.051063] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=chat_page.py
+[2025-12-13T15:39:38.539495] Response received. Status: 400
+[2025-12-13T15:39:38.540476] HTTP Error: {
+  "error": {
+    "code": 400,
+    "message": "API key not valid. Please pass a valid API key.",
+    "status": "INVALID_ARGUMENT",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "API_KEY_INVALID",
+        "domain": "googleapis.com",
+        "metadata": {
+          "service": "generativelanguage.googleapis.com"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "API key not valid. Please pass a valid API key."
+      }
+    ]
+  }
+}
+
+[2025-12-13T15:40:49.134480] Starting Gemini request...
+[2025-12-13T15:40:49.135479] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=chat_page.py
+[2025-12-13T15:41:10.787994] Response received. Status: 400
+[2025-12-13T15:41:10.789021] HTTP Error: {
+  "error": {
+    "code": 400,
+    "message": "API key not valid. Please pass a valid API key.",
+    "status": "INVALID_ARGUMENT",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "API_KEY_INVALID",
+        "domain": "googleapis.com",
+        "metadata": {
+          "service": "generativelanguage.googleapis.com"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "API key not valid. Please pass a valid API key."
+      }
+    ]
+  }
+}
+
+[2025-12-13T15:42:11.568061] Starting Gemini request...
+[2025-12-13T15:42:11.569280] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=chat_page.py
+[2025-12-13T15:42:33.218265] Response received. Status: 400
+[2025-12-13T15:42:33.219308] HTTP Error: {
+  "error": {
+    "code": 400,
+    "message": "API key not valid. Please pass a valid API key.",
+    "status": "INVALID_ARGUMENT",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "API_KEY_INVALID",
+        "domain": "googleapis.com",
+        "metadata": {
+          "service": "generativelanguage.googleapis.com"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "API key not valid. Please pass a valid API key."
+      }
+    ]
+  }
+}
+
+[2025-12-13T15:43:20.069359] Starting Gemini request...
+[2025-12-13T15:43:20.070358] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key=chat_page.py
+[2025-12-13T15:43:20.452712] Response received. Status: 400
+[2025-12-13T15:43:20.452712] HTTP Error: {
+  "error": {
+    "code": 400,
+    "message": "API key not valid. Please pass a valid API key.",
+    "status": "INVALID_ARGUMENT",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "API_KEY_INVALID",
+        "domain": "googleapis.com",
+        "metadata": {
+          "service": "generativelanguage.googleapis.com"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "API key not valid. Please pass a valid API key."
+      }
+    ]
+  }
+}
+
+[2025-12-13T15:46:38.552051] Starting Gemini request...
+[2025-12-13T15:46:38.552051] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key=chat_page.py
+[2025-12-13T15:47:47.950119] Starting Gemini request...
+[2025-12-13T15:47:47.950119] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key=chat_page.py
+[2025-12-13T15:47:48.374139] Response received. Status: 400
+[2025-12-13T15:47:48.375139] HTTP Error: {
+  "error": {
+    "code": 400,
+    "message": "API key not valid. Please pass a valid API key.",
+    "status": "INVALID_ARGUMENT",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "API_KEY_INVALID",
+        "domain": "googleapis.com",
+        "metadata": {
+          "service": "generativelanguage.googleapis.com"
+        }
+      },
+      {
+        "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+        "locale": "en-US",
+        "message": "API key not valid. Please pass a valid API key."
+      }
+    ]
+  }
+}
+

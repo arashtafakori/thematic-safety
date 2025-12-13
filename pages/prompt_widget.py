@@ -11,6 +11,8 @@ import tkinter as tk
 
 from services.deepseek_service import DeepseekService
 from services.ollama_service import OllamaService
+from services.gemini_service import GeminiService
+from services.gemini_service import GeminiService
 
 
 class PromptEditor(tk.Toplevel):
@@ -187,13 +189,15 @@ class PromptEditor(tk.Toplevel):
         provider_keys = list(providers.keys())
 
         if not provider_keys:
-            provider_keys = ["deepseek", "ollama"]
+            provider_keys = ["deepseek", "ollama", "gemini"]
 
-        # Ensure both providers are always available
+        # Ensure all providers are always available
         if "deepseek" not in provider_keys:
             provider_keys.insert(0, "deepseek")
         if "ollama" not in provider_keys:
             provider_keys.append("ollama")
+        if "gemini" not in provider_keys:
+            provider_keys.append("gemini")
 
         if self.provider_combo is not None:
             self.provider_combo["values"] = provider_keys
@@ -325,6 +329,8 @@ class PromptTab(tk.Frame):
         self._active_request_id: Optional[int] = None
         self._cancelled_requests: set[int] = set()
 
+        self.final_prompt: str = ""
+
         self._build_header_controls()
 
         # Main prompt editor + logger areas
@@ -342,6 +348,7 @@ class PromptTab(tk.Frame):
             bg="#ffffff",
         ).pack(side="left")
 
+        # Buttons are packed right-to-left
         tk.Button(
             prompt_title_frame,
             text="Save the prompt",
@@ -349,6 +356,24 @@ class PromptTab(tk.Frame):
             bg="#9E9E9E",
             fg="white",
         ).pack(side="right")
+
+        tk.Button(
+            prompt_title_frame,
+            text="Copy the final prompt",
+            command=self._copy_final_prompt,
+        ).pack(side="right", padx=(0, 8))
+
+        tk.Button(
+            prompt_title_frame,
+            text="Copy the prompt",
+            command=self._copy_prompt,
+        ).pack(side="right", padx=(0, 8))
+
+        tk.Button(
+            prompt_title_frame,
+            text="Clear the logs",
+            command=self._clear_logs,
+        ).pack(side="right", padx=(0, 8))
 
         prompt_frame = tk.Frame(content_frame)
         prompt_frame.pack(fill="both", expand=True)
@@ -498,13 +523,15 @@ class PromptTab(tk.Frame):
         provider_keys = list(providers.keys())
 
         if not provider_keys:
-            provider_keys = ["deepseek", "ollama"]
+            provider_keys = ["deepseek", "ollama", "gemini"]
 
-        # Ensure both providers are always available
+        # Ensure all providers are always available
         if "deepseek" not in provider_keys:
             provider_keys.insert(0, "deepseek")
         if "ollama" not in provider_keys:
             provider_keys.append("ollama")
+        if "gemini" not in provider_keys:
+            provider_keys.append("gemini")
 
         if self.provider_combo is not None:
             self.provider_combo["values"] = provider_keys
@@ -612,23 +639,11 @@ class PromptTab(tk.Frame):
         except Exception:
             pass
 
-        prompt_text = self.prompt_text.get("1.0", "end-1c").strip()
-        if not prompt_text:
-            messagebox.showwarning("Prompt", "Please provide a prompt before running.")
+        formatted_prompt = self._generate_final_prompt()
+        if not formatted_prompt:
             return
 
-        data_payload = self._collect_table_data()
-        if not data_payload["columns"]:
-            messagebox.showwarning("Prompt", "No column definitions were found for the Data table.")
-            self._log("Aborted run: no columns detected in Data tab.")
-            return
-
-        if not data_payload["rows"]:
-            messagebox.showwarning("Prompt", "There is no data available in the Data tab.")
-            self._log("Aborted run: no rows detected in Data tab.")
-            return
-
-        formatted_prompt = self._compose_prompt(prompt_text, data_payload)
+        self.final_prompt = formatted_prompt
         self._log("Final prompt being sent to the provider:\n" + formatted_prompt)
 
         self.request_in_progress = True
@@ -710,6 +725,25 @@ class PromptTab(tk.Frame):
             )
         return f"{instructions}\n\ndata = {json.dumps(data_payload, ensure_ascii=False, indent=2)}"
 
+    def _generate_final_prompt(self) -> Optional[str]:
+        prompt_text = self.prompt_text.get("1.0", "end-1c").strip()
+        if not prompt_text:
+            messagebox.showwarning("Prompt", "Please provide a prompt.", parent=self)
+            return None
+
+        data_payload = self._collect_table_data()
+        if not data_payload["columns"]:
+            messagebox.showwarning("Prompt", "No column definitions were found for the Data table.", parent=self)
+            self._log("Aborted generation: no columns detected in Data tab.")
+            return None
+
+        if not data_payload["rows"]:
+            messagebox.showwarning("Prompt", "There is no data available in the Data tab.", parent=self)
+            self._log("Aborted generation: no rows detected in Data tab.")
+            return None
+
+        return self._compose_prompt(prompt_text, data_payload)
+
     # ------------------------------------------------------------------ #
     # Request lifecycle
     # ------------------------------------------------------------------ #
@@ -764,6 +798,8 @@ class PromptTab(tk.Frame):
             return DeepseekService(settings_path=str(self.settings_path), model=model_name)
         if provider_key == "ollama":
             return OllamaService(settings_path=str(self.settings_path), model=model_name)
+        if provider_key == "gemini":
+            return GeminiService(settings_path=str(self.settings_path), model=model_name)
         raise ValueError(f"Unknown provider: {provider_key}")
 
     def _extract_response_text(self, response: Dict[str, Any]) -> str:
@@ -776,6 +812,28 @@ class PromptTab(tk.Frame):
                 content = message.get("content")
                 if isinstance(content, str) and content.strip():
                     return content.strip()
+        except AttributeError:
+            pass
+        
+        # Gemini-style
+        try:
+            candidates = response.get("candidates")
+            if isinstance(candidates, list) and candidates:
+                content = candidates[0].get("content", {})
+                parts = content.get("parts", [])
+                if parts:
+                    return parts[0].get("text", "")
+        except AttributeError:
+            pass
+        
+        # Gemini-style
+        try:
+            candidates = response.get("candidates")
+            if isinstance(candidates, list) and candidates:
+                content = candidates[0].get("content", {})
+                parts = content.get("parts", [])
+                if parts:
+                    return parts[0].get("text", "")
         except AttributeError:
             pass
 
@@ -882,6 +940,33 @@ class PromptTab(tk.Frame):
 
     def _log_async(self, message: str):
         self.after(0, lambda: self._log(message))
+
+    def _clear_logs(self):
+        if self.log_text is None:
+            return
+        self.log_text.configure(state="normal")
+        self.log_text.delete("1.0", "end")
+        self.log_text.configure(state="disabled")
+
+    def _copy_prompt(self):
+        prompt_text = self.prompt_text.get("1.0", "end-1c").strip()
+        if not prompt_text:
+            messagebox.showinfo("Copy", "Prompt is empty.", parent=self)
+            return
+        self.clipboard_clear()
+        self.clipboard_append(prompt_text)
+        self.update()
+        messagebox.showinfo("Copy", "Prompt copied to clipboard.", parent=self)
+
+    def _copy_final_prompt(self):
+        final_prompt = self._generate_final_prompt()
+        if not final_prompt:
+            return
+
+        self.clipboard_clear()
+        self.clipboard_append(final_prompt)
+        self.update()
+        messagebox.showinfo("Copy", "Final prompt copied to clipboard.", parent=self)
 
     # ------------------------------------------------------------------ #
     # Prompt load/save

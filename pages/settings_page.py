@@ -44,6 +44,11 @@ class SettingsFrame(tk.Frame):
                     "models": [],
                     "selected_model": "",
                 },
+                "gemini": {
+                    "api_key": "",
+                    "models": ["gemini-pro"],
+                    "selected_model": "gemini-pro",
+                },
             },
         }
 
@@ -116,6 +121,11 @@ class SettingsFrame(tk.Frame):
         ollama_tab = tk.Frame(self.notebook, bg="#ffffff", padx=15, pady=15)
         self.notebook.add(ollama_tab, text="Ollama", sticky="nsew")
         self._create_ollama_widgets(ollama_tab)
+
+        # Create a tab for Gemini
+        gemini_tab = tk.Frame(self.notebook, bg="#ffffff", padx=15, pady=15)
+        self.notebook.add(gemini_tab, text="Gemini", sticky="nsew")
+        self._create_gemini_widgets(gemini_tab)
 
         # Set initial tab
         self.notebook.select(0)
@@ -284,6 +294,77 @@ class SettingsFrame(tk.Frame):
         widgets["listbox"] = listbox
         self.provider_widgets[provider_key] = widgets
 
+    def _create_gemini_widgets(self, parent: tk.Frame):
+        """Create configuration widgets for Gemini provider."""
+        provider_key = "gemini"
+        widgets: dict[str, object] = {}
+
+        # API key
+        api_frame = tk.Frame(parent, bg="#ffffff")
+        api_frame.pack(fill="x")
+
+        tk.Label(api_frame, text="API key", bg="#ffffff", anchor="w").grid(
+            row=0, column=0, sticky="w"
+        )
+        api_key_var = tk.StringVar()
+        api_entry = tk.Entry(api_frame, textvariable=api_key_var, show="*")
+        api_entry.grid(row=0, column=1, sticky="ew", padx=(10, 0))
+        api_frame.columnconfigure(1, weight=1)
+
+        widgets["api_key_var"] = api_key_var
+
+        # Models list
+        models_frame = tk.Frame(parent, bg="#ffffff")
+        models_frame.pack(fill="both", expand=True, pady=(20, 10))
+
+        tk.Label(models_frame, text="Models", bg="#ffffff", anchor="w").grid(
+            row=0, column=0, sticky="w"
+        )
+
+        list_frame = tk.Frame(models_frame, bg="#ffffff")
+        list_frame.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(5, 0))
+
+        listbox = tk.Listbox(list_frame, height=6)
+        listbox.pack(side="left", fill="both", expand=True)
+
+        scrollbar = tk.Scrollbar(list_frame, orient="vertical", command=listbox.yview)
+        scrollbar.pack(side="right", fill="y")
+        listbox.configure(yscrollcommand=scrollbar.set)
+
+        buttons_frame = tk.Frame(models_frame, bg="#ffffff")
+        buttons_frame.grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 0))
+
+        tk.Button(
+            buttons_frame,
+            text="Add model",
+            command=lambda: self._add_model(provider_key),
+            bg="#4CAF50",
+            fg="white",
+        ).pack(side="left")
+
+        tk.Button(
+            buttons_frame,
+            text="Edit model",
+            command=lambda: self._edit_model(provider_key),
+            bg="#FFC107",
+            fg="black",
+        ).pack(side="left", padx=(10, 0))
+
+        tk.Button(
+            buttons_frame,
+            text="Delete model",
+            command=lambda: self._delete_model(provider_key),
+            bg="#F44336",
+            fg="white",
+        ).pack(side="left", padx=(10, 0))
+
+        models_frame.columnconfigure(0, weight=1)
+        models_frame.rowconfigure(1, weight=1)
+
+        # Store widgets for later access
+        widgets["listbox"] = listbox
+        self.provider_widgets[provider_key] = widgets
+
     def _check_ollama_connection(self, host_var: tk.StringVar, status_var: tk.StringVar):
         """Check if Ollama is running and update status."""
         host = host_var.get().strip()
@@ -425,8 +506,10 @@ class SettingsFrame(tk.Frame):
         current_tab = self.notebook.index(self.notebook.select())
         if current_tab == 0:
             self.settings["selected_provider"] = "deepseek"
-        else:
+        elif current_tab == 1:
             self.settings["selected_provider"] = "ollama"
+        else:
+            self.settings["selected_provider"] = "gemini"
 
         # Ensure providers container exists
         providers = self.settings.setdefault("providers", {})

@@ -8,6 +8,8 @@ from typing import Optional
 
 from services.deepseek_service import DeepseekService
 from services.ollama_service import OllamaService
+from services.gemini_service import GeminiService
+from services.gemini_service import GeminiService
 
 
 class ChatPanel(tk.Frame):
@@ -112,6 +114,11 @@ IMPORTANT RULES:
                     "host": OllamaService.DEFAULT_HOST,
                     "models": [],
                     "selected_model": "",
+                },
+                "gemini": {
+                    "api_key": "",
+                    "models": [GeminiService.DEFAULT_MODEL],
+                    "selected_model": GeminiService.DEFAULT_MODEL,
                 },
             },
         }
@@ -300,13 +307,15 @@ IMPORTANT RULES:
         provider_keys = list(providers.keys())
 
         if not provider_keys:
-            provider_keys = ["deepseek", "ollama"]
+            provider_keys = ["deepseek", "ollama", "gemini"]
 
-        # Ensure both providers are always available
+        # Ensure all providers are always available
         if "deepseek" not in provider_keys:
             provider_keys.insert(0, "deepseek")
         if "ollama" not in provider_keys:
             provider_keys.append("ollama")
+        if "gemini" not in provider_keys:
+            provider_keys.append("gemini")
 
         if self.provider_combo is not None:
             self.provider_combo["values"] = provider_keys
@@ -551,6 +560,8 @@ IMPORTANT RULES:
             return DeepseekService
         if provider_key == "ollama":
             return OllamaService
+        if provider_key == "gemini":
+            return GeminiService
         return None
 
     def _ensure_service(self, provider_key: str, model_name: Optional[str]):
