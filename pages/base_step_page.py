@@ -46,6 +46,7 @@ class BaseStepPage(tk.Frame):
         self.prompt_data = self._load_prompt_data()
 
         self.reset_button: tk.Button | None = None
+        self.buttons_frame: tk.Frame | None = None
 
         self.content_container: tk.Frame | None = None
 
@@ -72,6 +73,7 @@ class BaseStepPage(tk.Frame):
 
         buttons_frame = tk.Frame(header, bg="#ffffff")
         buttons_frame.pack(side="right")
+        self.buttons_frame = buttons_frame
 
         # Subclasses must provide _reset_processed_data
         self.reset_button = tk.Button(

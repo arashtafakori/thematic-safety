@@ -17,6 +17,7 @@ class RawDataFrame(BaseStepPage):
         self.data_rows: list[list[str]] = []
         self.processed_rows: list[list[str]] = []
         self.sheet_name = "step_1_standard_raw_data"
+        self.skip_step_button: tk.Button | None = None
 
         super().__init__(
             parent,
@@ -27,8 +28,85 @@ class RawDataFrame(BaseStepPage):
             expect_table=True,
         )
 
+        self._build_skip_step_button()
         self._populate_data_table()
         self._load_existing_processed_sheet()
+        self._update_skip_button_state()
+
+    def _build_skip_step_button(self):
+        if self.buttons_frame:
+            self.skip_step_button = tk.Button(
+                self.buttons_frame,
+                text="Skip this step",
+                command=self._skip_step,
+                bg="#4CAF50",
+                fg="white",
+                padx=10,
+            )
+            self.skip_step_button.pack(side="left", padx=(0, 8))
+
+    def _skip_step(self):
+        """Copy data from raw_data to step_1_standard_raw_data"""
+        if not self.excel_path:
+            messagebox.showerror("Excel", "Excel file path is not configured.")
+            return
+
+        excel_path = Path(self.excel_path)
+        if not excel_path.exists():
+            messagebox.showerror("Excel", "Excel file does not exist.")
+            return
+
+        try:
+            workbook = load_workbook(excel_path)
+        except Exception as exc:
+            messagebox.showerror("Excel", f"Unable to open Excel file:\n{exc}")
+            return
+
+        if "raw_data" not in workbook.sheetnames:
+            messagebox.showerror("Excel", "Sheet 'raw_data' not found.")
+            workbook.close()
+            return
+
+        raw_data_sheet = workbook["raw_data"]
+        rows = list(raw_data_sheet.iter_rows(values_only=True))
+
+        if not rows:
+            messagebox.showinfo("Info", "The 'raw_data' sheet is empty. Nothing to copy.")
+            workbook.close()
+            return
+
+        header = [str(col) for col in rows[0] if col is not None]
+        data_rows = [
+            ["" if value is None else str(value) for value in row]
+            for row in rows[1:]
+            if any(cell for cell in row)
+        ]
+
+        if self.sheet_name in workbook.sheetnames:
+            processed_sheet = workbook[self.sheet_name]
+            processed_sheet.delete_rows(1, processed_sheet.max_row)
+        else:
+            processed_sheet = workbook.create_sheet(title=self.sheet_name)
+
+        processed_sheet.append(header)
+        for row in data_rows:
+            processed_sheet.append(row)
+
+        try:
+            workbook.save(excel_path)
+            messagebox.showinfo("Success", "Data copied to 'step_1_standard_raw_data' sheet successfully.")
+            self._populate_processed_table(data_rows, header)
+        except Exception as exc:
+            messagebox.showerror("Excel", f"Unable to save processed data:\n{exc}")
+        finally:
+            workbook.close()
+
+    def _update_skip_button_state(self):
+        if self.skip_step_button:
+            if not self.processed_rows:
+                self.skip_step_button.config(state="normal")
+            else:
+                self.skip_step_button.config(state="disabled")
 
     # ------------------------------------------------------------------ #
     # Tab content builders (Data / Processed data)
@@ -150,6 +228,7 @@ class RawDataFrame(BaseStepPage):
             self.processed_rows = []
             self._clear_processed_sheet()
             self._notify_phase_reset()
+        self._update_skip_button_state()
 
     # ------------------------------------------------------------------ #
     # Persistence helpers
@@ -248,6 +327,7 @@ class RawDataFrame(BaseStepPage):
         self._clear_all_downstream_sheets()
         self._reset_downstream_ui()
         self._disable_downstream_buttons()
+        self._update_skip_button_state()
 
     def _clear_all_downstream_sheets(self):
         """Clear all downstream sheets when step 1 is reset"""
@@ -382,3 +462,4 @@ class RawDataFrame(BaseStepPage):
 
         if data_rows:
             self._populate_processed_table(data_rows, columns)
+        self._update_skip_button_state()
