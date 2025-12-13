@@ -96,6 +96,12 @@ class RawDataFrame(BaseStepPage):
             workbook.save(excel_path)
             messagebox.showinfo("Success", "Data copied to 'step_1_standard_raw_data' sheet successfully.")
             self._populate_processed_table(data_rows, header)
+
+            # Refresh Phase 1 data table
+            if self.app:
+                phase1_page = self.app.page_panels.get("Phase 1- Familiarization")
+                if phase1_page and hasattr(phase1_page, "refresh_data_table"):
+                    phase1_page.refresh_data_table()
         except Exception as exc:
             messagebox.showerror("Excel", f"Unable to save processed data:\n{exc}")
         finally:

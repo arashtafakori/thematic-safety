@@ -37,6 +37,13 @@ class Phase1FamiliarizationFrame(BaseStepPage):
         self._populate_data_table()
         self._load_existing_processed_sheet()
 
+    def refresh_data_table(self):
+        """Public method to reload data from the source sheet and refresh the table."""
+        self.data = self._load_source_data()
+        self.table_columns = self._infer_columns()
+        self._configure_tree_columns(self.data_tree, self.table_columns)
+        self._populate_data_table()
+
     # ------------------------------------------------------------------ #
     # Data loading helpers
     # ------------------------------------------------------------------ #

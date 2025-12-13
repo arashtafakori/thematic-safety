@@ -1,5 +1,5 @@
 {
-    "selected_provider": "gemini",
+    "selected_provider": "deepseek",
     "providers": {
         "deepseek": {
             "api_key": "sk-3e462fadc923446095c6fc0cfdd30913",
