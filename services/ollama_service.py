@@ -197,3 +197,5 @@ class OllamaService:
         except Exception:
             pass  # Don't let logging errors break the service
 
+
+

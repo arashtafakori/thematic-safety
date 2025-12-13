@@ -1,5 +1,5 @@
 {
-    "selected_provider": "ollama",
+    "selected_provider": "deepseek",
     "providers": {
         "deepseek": {
             "api_key": "sk-3e462fadc923446095c6fc0cfdd30913",
@@ -7,7 +7,7 @@
                 "deepseek-chat",
                 "deepseek-reasoner"
             ],
-            "selected_model": "deepseek-chat"
+            "selected_model": "deepseek-reasoner"
         },
         "ollama": {
             "host": "http://localhost:11434",

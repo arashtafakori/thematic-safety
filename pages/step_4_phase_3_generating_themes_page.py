@@ -412,3 +412,5 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
             if hasattr(self.app, "disable_phase_button"):
                 self.app.disable_phase_button(button_name)
 
+
+

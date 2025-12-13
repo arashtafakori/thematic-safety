@@ -1,3 +1,3 @@
 {
-    "prompt": "dont change the data"
+    "prompt": "You are a bio-statistician, conducting analysis and qualitative research on the data of the comments and quotes of patients in an oncology hospital, \n\nThe data are qoutes and comments of patients regarding their satisfaction and suggestion on hospital various services. we are using thematic analysis to evaluate the patients perspective.\n\nBased on the Braun & clarke 2006 guideline, there are 6 steps to through analysis,\nthis prompt is not for any steps, it just for preparing the raw data based on the following structure,\nmanipulate or refactor the attached data with the instructure below:\n\nStructure:\nDo not change data at all.\n\nResult format: the result should be as a JSON, the retrieved result will be shown in a table.\n\nPay attention to that:\n\nDo not forget these cases:"
 }
