@@ -700,7 +700,27 @@ class PromptTab(tk.Frame):
         return {"columns": columns, "rows": serializable_rows}
 
     def _compose_prompt(self, base_prompt: str, data_payload: Dict[str, Any]) -> str:
-        if self.expect_table:
+        response_format = getattr(self.parent_frame, "response_format", None)
+
+        if response_format == "explanation_and_table":
+            instructions = (
+                f"{base_prompt}\n\n"
+                "You are given the user's tabular data as JSON under the `data` key below.\n"
+                "Transform it according to the instructions above and respond ONLY with valid JSON "
+                "that matches this schema:\n"
+                "{\n"
+                '  "explanation": "Your text explanation here (can be Markdown)",\n'
+                '  "coding_table": {\n'
+                '    "columns": ["New Column A", "New Column B", ...],\n'
+                '    "rows": [\n'
+                '      ["valueA1", "valueB1", ...],\n'
+                '      ["valueA2", "valueB2", ...]\n'
+                "    ]\n"
+                "  }\n"
+                "}\n"
+                "Do not include extra commentary, code fences, or Markdown."
+            )
+        elif self.expect_table:
             instructions = (
                 f"{base_prompt}\n\n"
                 "You are given the user's tabular data as JSON under the `data` key below.\n"
