@@ -702,7 +702,33 @@ class PromptTab(tk.Frame):
     def _compose_prompt(self, base_prompt: str, data_payload: Dict[str, Any]) -> str:
         response_format = getattr(self.parent_frame, "response_format", None)
 
-        if response_format == "explanation_and_table":
+        if response_format == "explanation_and_two_tables":
+            instructions = (
+                f"{base_prompt}\n\n"
+                "You are given the user's tabular data as JSON under the `data` key below.\n"
+                "Transform it according to the instructions above and respond ONLY with valid JSON "
+                "that matches this schema:\n"
+                "{\n"
+                '  "explanation": "Your text explanation here (can be Markdown)",\n'
+                '  "evaluated_data_table": {\n'
+                '    "columns": ["Column from Data Tab", "Another Column", ...],\n'
+                '    "rows": [\n'
+                '      ["evaluated value", "...", ...],\n'
+                '      ["...", "...", ...]\n'
+                "    ]\n"
+                "  },\n"
+                '  "coding_table": {\n'
+                '    "columns": ["Unique Code ID", "Code Name", "Description", ...],\n'
+                '    "rows": [\n'
+                '      ["1", "Code A", "Description for A", ...],\n'
+                '      ["2", "Code B", "Description for B", ...]\n'
+                "    ]\n"
+                "  }\n"
+                "}\n"
+                "IMPORTANT: The 'coding_table' must contain a column with a unique number/ID for each code.\n"
+                "Do not include extra commentary, code fences, or Markdown."
+            )
+        elif response_format == "explanation_and_table":
             instructions = (
                 f"{base_prompt}\n\n"
                 "You are given the user's tabular data as JSON under the `data` key below.\n"

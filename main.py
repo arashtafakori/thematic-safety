@@ -199,42 +199,55 @@ class ThematicApp:
     def load_excel_data(self):
         """Load and validate Excel data"""
         try:
-            # Read Excel file
-            df = pd.read_excel(self.excel_file_path)
-
-            # Validate structure (should have exactly 3 columns)
-            if len(df.columns) != 3:
-                messagebox.showerror("Error", "Excel file must have exactly 3 columns")
-                return
-
-            # Check if columns have appropriate names/types
-            expected_columns = ['Year', 'Department', 'Quote']
-            df.columns = expected_columns
-
-            self.excel_data = df
-
-            # Update UI
+            # Update UI to show loading
             file_name = os.path.basename(self.excel_file_path)
             self.file_path_label.config(text=f"Selected: {file_name}")
 
-            # Show success message
-            messagebox.showinfo("Success",
-                               f"Loaded {len(df)} rows of complaint data\n"
-                               f"Years: {df['Year'].min()} - {df['Year'].max()}")
+            # Check sheets and enable buttons
+            self._check_sheets_and_enable_buttons()
 
-            # Create persistent step pages with the new data
+            # Create persistent step pages
             self._create_persistent_step_pages()
-
-            # Enable Phase 1 (Standard raw data) button
-            self.disable_all_phase_buttons()
-            self.enable_phase_button("Standard raw data")
-            self.update_right_panel("Standard raw data")
+            
+            # Show success message
+            messagebox.showinfo("Success", f"Successfully loaded {file_name}")
 
         except Exception as e:
             messagebox.showerror("Error", f"Failed to load Excel file:\n{str(e)}")
             self.excel_file_path = None
             self.excel_data = None
             self.file_path_label.config(text="No file selected")
+            self.disable_all_phase_buttons()
+
+    def _check_sheets_and_enable_buttons(self):
+        """Check for sheets in the Excel file and enable corresponding buttons"""
+        try:
+            xls = pd.ExcelFile(self.excel_file_path)
+            sheet_names = xls.sheet_names
+
+            self.disable_all_phase_buttons()
+
+            # Check for 'raw_data'
+            if 'raw_data' in sheet_names:
+                df = pd.read_excel(self.excel_file_path, sheet_name='raw_data')
+                if not df.empty:
+                    self.enable_phase_button("Standard raw data")
+
+            # Check for 'step_1_standard_raw_data'
+            if 'step_1_standard_raw_data' in sheet_names:
+                df = pd.read_excel(self.excel_file_path, sheet_name='step_1_standard_raw_data')
+                if not df.empty:
+                    self.enable_phase_button("Phase 1- Familiarization")
+                    self.enable_phase_button("Phase 2- Coding")
+
+            # Check for 'step_2_phase_1_familiarization'
+            if 'step_2_phase_1_familiarization' in sheet_names:
+                df = pd.read_excel(self.excel_file_path, sheet_name='step_2_phase_1_familiarization')
+                if not df.empty:
+                    self.enable_phase_button("Phase 2- Coding")
+
+        except Exception as e:
+            messagebox.showerror("Error", f"Failed to read Excel sheets:\n{str(e)}")
             self.disable_all_phase_buttons()
 
     def open_settings_window(self):
@@ -247,7 +260,7 @@ class ThematicApp:
 
     def handle_phase_click(self, phase_name):
         """Handle phase button clicks"""
-        if self.excel_data is None:
+        if self.excel_file_path is None:
             messagebox.showwarning("Warning", "Please select an Excel file first")
             return
 
@@ -319,14 +332,19 @@ class ThematicApp:
                 del self.page_panels[key]
 
         # Create persistent RawDataFrame
-        if self.excel_data is not None:
-            raw_data_frame = RawDataFrame(
-                self.right_content_frame,
-                self.excel_data,
-                app=self,
-                excel_path=self.excel_file_path,
-            )
-            self.page_panels["Standard raw data"] = raw_data_frame
+        try:
+            raw_data_df = pd.read_excel(self.excel_file_path, sheet_name='raw_data')
+            if not raw_data_df.empty:
+                raw_data_frame = RawDataFrame(
+                    self.right_content_frame,
+                    raw_data_df,
+                    app=self,
+                    excel_path=self.excel_file_path,
+                )
+                self.page_panels["Standard raw data"] = raw_data_frame
+        except Exception:
+            # Handle case where 'raw_data' sheet doesn't exist or is empty
+            pass
 
         # Create persistent Phase1FamiliarizationFrame
         if self.excel_file_path is not None:

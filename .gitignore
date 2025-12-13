@@ -40,3 +40,7 @@ Thumbs.db
 *.xlsx
 !sample_complaints.xlsx
 
+# Logs
+*.log
+logs/
+
