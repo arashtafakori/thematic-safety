@@ -130,3 +130,15 @@
   }
 }
 
+[2025-12-13T15:50:42.969415] Warning: Model 'gemini-2.5-pro' is not in the list of known valid models. Falling back to default 'gemini-pro'.
+[2025-12-13T15:50:42.969415] Starting Gemini request...
+[2025-12-13T15:50:42.969415] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=chat_page.py
+[2025-12-13T15:50:43.507685] Response received. Status: 400
+[2025-12-13T15:50:43.508687] HTTP Error: 400 Client Error: Bad Request for url: https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=chat_page.py
+Details: API key not valid. Please pass a valid API key.
+[2025-12-13T15:55:13.644268] Warning: Model 'gemini-2.5-pro' is not in the list of known valid models. Falling back to default 'gemini-pro'.
+[2025-12-13T15:55:13.645272] Starting Gemini request...
+[2025-12-13T15:55:13.645272] Sending POST to https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=chat_page.py
+[2025-12-13T15:55:29.138428] Response received. Status: 400
+[2025-12-13T15:55:29.139429] HTTP Error: 400 Client Error: Bad Request for url: https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=chat_page.py
+Details: API key not valid. Please pass a valid API key.

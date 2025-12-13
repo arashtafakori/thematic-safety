@@ -673,7 +673,6 @@ IMPORTANT RULES:
         author = "AI"
         if is_error:
             author = "AI (error)"
-            messagebox.showerror("AI Agent", text)
 
         self._append_message(author, text)
 

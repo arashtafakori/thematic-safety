@@ -80,8 +80,13 @@ class ThematicApp:
         title_frame.pack(fill="x", padx=10, pady=10)
 
         title_label = tk.Label(title_frame, text="Thematic",
-                              font=("Arial", 16, "bold"), bg="#f0f0f0")
+                              font=("Arial", 16, "bold"), bg="#f0f0f0", cursor="hand2")
         title_label.pack()
+        title_label.bind("<Button-1>", lambda e: self.open_home_page())
+
+    def open_home_page(self):
+        """Show home frame in the right panel"""
+        self.update_right_panel("Home")
 
     def create_settings_button(self):
         """Create the settings button"""

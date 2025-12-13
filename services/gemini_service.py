@@ -24,17 +24,26 @@ class GeminiService:
         )
         self.api_key: Optional[str] = provider_cfg.get("api_key")
 
+        # List of known valid models to prevent sending requests with invalid names
+        valid_models = ["gemini-pro", "gemini-1.0-pro", "gemini-1.5-pro-latest", "gemini-1.5-flash-latest"]
+
+        # Determine the model to use, with validation
         models = provider_cfg.get("models") or []
         selected_model = provider_cfg.get("selected_model")
+        resolved_model = self.DEFAULT_MODEL
 
         if model:
-            self.model = model
+            resolved_model = model
         elif isinstance(selected_model, str) and selected_model:
-            self.model = selected_model
+            resolved_model = selected_model
         elif models:
-            self.model = str(models[0])
-        else:
+            resolved_model = str(models[0])
+
+        if resolved_model not in valid_models:
+            self._log(f"Warning: Model '{resolved_model}' is not in the list of known valid models. Falling back to default '{self.DEFAULT_MODEL}'.")
             self.model = self.DEFAULT_MODEL
+        else:
+            self.model = resolved_model
 
     def generate_content(
         self,
@@ -104,8 +113,18 @@ class GeminiService:
         try:
             response.raise_for_status()
         except requests.exceptions.HTTPError as e:
-            self._log(f"HTTP Error: {response.text}")
-            raise e
+            error_message = f"HTTP Error: {e}"
+            try:
+                # Try to get more specific error details from the JSON response
+                error_details = response.json()
+                detailed_error = error_details.get("error", {}).get("message", "No details provided.")
+                error_message += f"\nDetails: {detailed_error}"
+            except json.JSONDecodeError:
+                # Fallback if the response is not JSON
+                error_message += f"\nResponse body: {response.text}"
+            
+            self._log(error_message)
+            raise RuntimeError(error_message) from e
 
         return response.json()
 

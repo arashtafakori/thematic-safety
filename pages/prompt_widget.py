@@ -922,7 +922,6 @@ class PromptTab(tk.Frame):
         self._set_run_button_mode("idle")
         self._request_thread = None
         self._reset_timer()
-        messagebox.showerror("Prompt", message)
         self._log(f"Request failed: {message}")
 
     # ------------------------------------------------------------------ #
