@@ -6,6 +6,7 @@ import pandas as pd
 from openpyxl import Workbook, load_workbook
 
 from .base_step_page import BaseStepPage
+from .table_widget import TableWidget
 
 
 class Phase6WritingUpFrame(BaseStepPage):
@@ -108,7 +109,7 @@ class Phase6WritingUpFrame(BaseStepPage):
         search_entry = tk.Entry(search_frame, textvariable=search_var)
         search_entry.pack(side="left", fill="x", expand=True, padx=(8, 0))
 
-        tree = ttk.Treeview(table_frame, columns=columns, show="headings")
+        tree = TableWidget(table_frame, columns=columns)
         self._configure_tree_columns(tree, columns)
 
         tree.tag_configure("oddrow", background="white")
