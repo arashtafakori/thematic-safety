@@ -8,6 +8,7 @@ import pandas as pd
 from openpyxl import Workbook, load_workbook
 
 from .base_step_page import BaseStepPage
+from .prompt_widget import PromptTab, BatchPromptTab
 
 
 class Phase2CodingFrame(BaseStepPage):
@@ -38,6 +39,8 @@ class Phase2CodingFrame(BaseStepPage):
         self.coding_columns: list[str] = []
         self.coding_rows: list[list[str]] = []
 
+        self.progress_label: tk.Label | None = None
+
         super().__init__(
             parent,
             title="Phase 2 - Coding",
@@ -46,6 +49,11 @@ class Phase2CodingFrame(BaseStepPage):
             excel_path=excel_path,
             expect_table=False,  # The root of the response is a complex JSON object
         )
+        
+        # Add progress label to the header's button frame
+        if self.buttons_frame:
+            self.progress_label = tk.Label(self.buttons_frame, text="", bg="#ffffff", font=("Arial", 10))
+            self.progress_label.pack(side="left", padx=(0, 10))
 
         self._populate_data_table()
         self._load_existing_processed_sheets()
@@ -66,6 +74,18 @@ class Phase2CodingFrame(BaseStepPage):
     # ------------------------------------------------------------------ #
     def _build_data_tab(self, data_tab: tk.Frame):
         self.data_tree = self._create_table(data_tab, self.table_columns, "data")
+
+    def _build_prompt_tab(self, parent: tk.Frame):
+        """
+        Override to use BatchPromptTab.
+        """
+        prompt_panel = BatchPromptTab(
+            parent,
+            self.prompt_config_path,
+            parent_frame=self,
+            batch_size=20
+        )
+        prompt_panel.pack(fill="both", expand=True)
 
     def _build_processed_tab(self, processed_tab: tk.Frame):
         paned_window = ttk.PanedWindow(processed_tab, orient=tk.VERTICAL)
@@ -181,10 +201,56 @@ class Phase2CodingFrame(BaseStepPage):
             
         setattr(self, rows_attr, normalized_rows)
 
+    def _append_processed_table(self, rows, columns, table_key: str):
+        tree, cols_attr, rows_attr = None, None, None
+        if table_key == "evaluated":
+            tree, cols_attr, rows_attr = self.evaluated_tree, "evaluated_columns", "evaluated_rows"
+        elif table_key == "coding":
+            tree, cols_attr, rows_attr = self.coding_tree, "coding_columns", "coding_rows"
+        
+        if not tree: return
+
+        # If columns are not set yet, set them
+        current_cols = getattr(self, cols_attr)
+        if not current_cols and columns:
+            setattr(self, cols_attr, list(columns))
+            self._configure_tree_columns(tree, columns)
+            current_cols = list(columns)
+        
+        # We assume columns match existing ones or we use new ones if empty
+        target_cols = current_cols or columns
+        
+        normalized_rows = []
+        current_rows = getattr(self, rows_attr)
+        start_index = len(current_rows)
+
+        for index, values in enumerate(rows):
+            row_values = [str(v) for v in values]
+            if len(row_values) < len(target_cols): row_values.extend([""] * (len(target_cols) - len(row_values)))
+            elif len(row_values) > len(target_cols): row_values = row_values[:len(target_cols)]
+            
+            tag = "evenrow" if (start_index + index) % 2 == 0 else "oddrow"
+            tree.insert("", "end", values=row_values, tags=(tag,))
+            normalized_rows.append(row_values)
+        
+        current_rows.extend(normalized_rows)
+
     def _set_processed_text(self, text: str):
         self.processed_text_value = text
         if self.processed_text_widget:
             self._render_markdown_text(text)
+
+    def _append_processed_text(self, text: str):
+        if not text: return
+        if self.processed_text_value:
+             self.processed_text_value += ("\n\n" + text)
+        else:
+             self.processed_text_value = text
+
+        if self.processed_text_widget:
+            # We just re-render the whole text for simplicity, or append to widget
+            # Re-rendering handles markdown properly
+            self._render_markdown_text(self.processed_text_value)
 
     def _extract_json_payload(self, text: str) -> dict:
         """Extracts a JSON object from a string, handling markdown code fences."""
@@ -239,7 +305,37 @@ class Phase2CodingFrame(BaseStepPage):
         except (json.JSONDecodeError, ValueError, AttributeError) as e:
             messagebox.showerror("Processing Error", f"Failed to parse AI response. Expected JSON with 'explanation', 'evaluated_data_table', and 'coding_table'.\n\nError: {e}")
             self._notify_phase_reset()
-    
+
+    def append_batch_result(self, text: str):
+        """
+        Called by BatchPromptTab when a batch is processed.
+        """
+        try:
+            response_data = self._extract_json_payload(text)
+            
+            explanation = response_data.get("explanation", "")
+            evaluated_data = response_data.get("evaluated_data_table", {})
+            coding_data = response_data.get("coding_table", {})
+
+            self._append_processed_text(explanation)
+            self._append_processed_table(evaluated_data.get("rows", []), evaluated_data.get("columns", []), "evaluated")
+            self._append_processed_table(coding_data.get("rows", []), coding_data.get("columns", []), "coding")
+
+            # Persist the full accumulated data
+            self._persist_processed_text(self.processed_text_value)
+            self._persist_processed_table(self.evaluated_columns, self.evaluated_rows, "evaluated")
+            self._persist_processed_table(self.coding_columns, self.coding_rows, "coding")
+            
+            if self.reset_button: self.reset_button.config(state="normal")
+            self._notify_phase_ready()
+        except Exception as e:
+            # print(f"Error appending batch result: {e}") 
+            pass
+
+    def update_progress_label(self, text: str):
+        if self.progress_label:
+            self.progress_label.config(text=text)
+
     def _persist_processed_text(self, text: str):
         self._persist_to_sheet(self.sheet_name_text, [[text]])
 
@@ -308,6 +404,7 @@ class Phase2CodingFrame(BaseStepPage):
         self._populate_processed_table([], [], "evaluated")
         self._populate_processed_table([], [], "coding")
         if self.reset_button: self.reset_button.config(state="disabled")
+        if self.progress_label: self.progress_label.config(text="")
         self._clear_processed_sheets()
         self._notify_phase_reset()
 
@@ -338,4 +435,3 @@ class Phase2CodingFrame(BaseStepPage):
             widget.insert("end", line + "\n", tuple(tags))
         
         widget.configure(state="disabled")
-

@@ -983,3 +983,151 @@ class PromptTab(tk.Frame):
             messagebox.showinfo("Prompt Editor", "Prompt saved successfully.")
         except OSError as exc:
             messagebox.showerror("Prompt Editor", f"Unable to save prompt:\n{exc}")
+
+
+class BatchPromptTab(PromptTab):
+    """
+    A specialized PromptTab that processes data in batches (e.g., 20 rows at a time).
+    It handles:
+    - Slicing data into batches
+    - Sending requests sequentially
+    - Retrying failed requests
+    - Updating a progress indicator on the parent frame
+    - Appending results to the parent frame incrementally
+    """
+
+    def __init__(self, parent, config_path: Path, parent_frame=None, batch_size: int = 20, **kwargs):
+        super().__init__(parent, config_path, parent_frame=parent_frame, **kwargs)
+        self.batch_size = batch_size
+
+    def _on_reset_and_run(self):
+        """
+        Overridden to handle batch processing.
+        """
+        if self.request_in_progress:
+            self._cancel_current_request()
+            return
+
+        provider_key = self.provider_var.get() or "deepseek"
+        model_name = (self.model_var.get() or "").strip()
+        self._save_selection_to_settings(provider_key, model_name)
+        self._log(f"Preparing BATCH request for provider '{provider_key}' model '{model_name or '(default)'}'.")
+
+        # 1. Clear previous processed data
+        try:
+            if hasattr(self.parent_frame, "_reset_processed_data"):
+                self.parent_frame._reset_processed_data()
+                self._log("Cleared previous processed data before running batch prompt.")
+        except Exception:
+            pass
+
+        # 2. Collect ALL data to determine batches
+        full_data_payload = self._collect_table_data()
+        all_rows = full_data_payload.get("rows", [])
+        columns = full_data_payload.get("columns", [])
+
+        if not columns:
+            messagebox.showwarning("Prompt", "No column definitions were found for the Data table.", parent=self)
+            return
+        if not all_rows:
+            messagebox.showwarning("Prompt", "There is no data available in the Data tab.", parent=self)
+            return
+
+        # 3. Prepare batches
+        total_rows = len(all_rows)
+        num_batches = (total_rows + self.batch_size - 1) // self.batch_size
+        
+        prompt_template = self.prompt_text.get("1.0", "end-1c").strip()
+        if not prompt_template:
+            messagebox.showwarning("Prompt", "Please provide a prompt.", parent=self)
+            return
+
+        self._log(f"Starting batch processing: {total_rows} rows, {num_batches} batches (size {self.batch_size}).")
+
+        # 4. Start processing thread
+        self.request_in_progress = True
+        self._request_counter += 1
+        request_id = self._request_counter
+        self._active_request_id = request_id
+        self._set_run_button_mode("processing")
+        self._start_timer()
+
+        thread = threading.Thread(
+            target=self._run_batch_loop,
+            args=(prompt_template, columns, all_rows, provider_key, model_name, request_id),
+            daemon=True,
+        )
+        self._request_thread = thread
+        thread.start()
+
+    def _run_batch_loop(self, prompt_template: str, columns: List[str], all_rows: List[Dict[str, Any]], provider_key: str, model_name: Optional[str], request_id: int):
+        total_rows = len(all_rows)
+        num_batches = (total_rows + self.batch_size - 1) // self.batch_size
+        
+        service = None
+        try:
+            service = self._create_service(provider_key, model_name)
+        except Exception as e:
+            self.after(0, lambda: self._handle_error(f"Failed to create service: {e}", request_id))
+            return
+
+        for i in range(num_batches):
+            if request_id in self._cancelled_requests:
+                break
+            
+            # Update progress UI
+            batch_num = i + 1
+            self.after(0, lambda b=batch_num, t=num_batches: self._update_parent_progress(b, t))
+            
+            start_idx = i * self.batch_size
+            end_idx = min((i + 1) * self.batch_size, total_rows)
+            batch_rows = all_rows[start_idx:end_idx]
+            
+            batch_payload = {"columns": columns, "rows": batch_rows}
+            final_prompt = self._compose_prompt(prompt_template, batch_payload)
+            
+            self._log_async(f"Processing Batch {batch_num}/{num_batches} (Rows {start_idx+1}-{end_idx})...")
+            
+            # Retry loop for this batch
+            while True:
+                if request_id in self._cancelled_requests:
+                    break
+                
+                try:
+                    response = service.generate_content(final_prompt)
+                    text = self._extract_response_text(response)
+                    
+                    if not text or "Unable to parse AI response" in text:
+                         raise ValueError("Empty or invalid response")
+
+                    self._log_async(f"Batch {batch_num} succeeded.")
+                    
+                    # Send result to parent to append
+                    self.after(0, lambda t=text: self._append_result_to_parent(t))
+                    
+                    # Break retry loop on success
+                    break 
+                except Exception as e:
+                    if request_id in self._cancelled_requests:
+                        break
+                    self._log_async(f"Batch {batch_num} failed: {e}. Retrying...")
+                    time.sleep(2) # Wait a bit before retry
+
+        self.after(0, lambda: self._handle_batch_completion(request_id))
+
+    def _update_parent_progress(self, current, total):
+        if hasattr(self.parent_frame, "update_progress_label"):
+            self.parent_frame.update_progress_label(f"{current} of {total}")
+
+    def _append_result_to_parent(self, text):
+        if hasattr(self.parent_frame, "append_batch_result"):
+            self.parent_frame.append_batch_result(text)
+
+    def _handle_batch_completion(self, request_id):
+        self.request_in_progress = False
+        if self._active_request_id == request_id:
+            self._active_request_id = None
+        self._set_run_button_mode("idle")
+        self._request_thread = None
+        self._reset_timer()
+        self._log("Batch processing completed.")
