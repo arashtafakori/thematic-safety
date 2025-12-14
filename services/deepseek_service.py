@@ -15,7 +15,7 @@ class DeepseekService:
 
     def __init__(self, settings_path: Optional[str] = None, *, model: Optional[str] = None):
         self.project_root = Path(__file__).resolve().parent.parent
-        self.settings_path = Path(settings_path) if settings_path else self.project_root / "settings.json"
+        self.settings_path = Path(settings_path) if settings_path else self.project_root / "configuration" / "settings.json"
         self.settings = self._load_settings()
 
         provider_cfg = (

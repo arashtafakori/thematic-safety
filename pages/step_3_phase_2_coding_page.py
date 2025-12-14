@@ -41,7 +41,7 @@ class Phase2CodingFrame(BaseStepPage):
         super().__init__(
             parent,
             title="Phase 2 - Coding",
-            prompt_config_filename="step_3_phase_2_coding.json",
+            prompt_config_filename="configuration/step_3_phase_2_coding.json",
             app=app,
             excel_path=excel_path,
             expect_table=False,  # The root of the response is a complex JSON object

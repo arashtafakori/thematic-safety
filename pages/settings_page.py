@@ -13,7 +13,7 @@ class SettingsFrame(tk.Frame):
         super().__init__(parent, bg="#ffffff")
 
         self.project_root = Path(__file__).resolve().parent.parent
-        self.settings_path = self.project_root / "settings.json"
+        self.settings_path = self.project_root / "configuration" / "settings.json"
 
         # In-memory settings dictionary
         self.settings = self._load_settings()

@@ -27,7 +27,7 @@ class BasePromptPage(tk.Frame):
 
         # Settings + provider/model selection
         self.project_root = Path(__file__).resolve().parent.parent
-        self.settings_path = self.project_root / "settings.json"
+        self.settings_path = self.project_root / "configuration" / "settings.json"
         self.settings = self._load_settings()
 
         self.provider_var = tk.StringVar(value=self.settings.get("selected_provider", "deepseek"))

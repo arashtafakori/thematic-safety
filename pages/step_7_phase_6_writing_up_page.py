@@ -27,7 +27,7 @@ class Phase6WritingUpFrame(BaseStepPage):
         super().__init__(
             parent,
             title="Phase 6 - Writing Up",
-            prompt_config_filename="step_7_phase_6_writing_up.json",
+            prompt_config_filename="configuration/step_7_phase_6_writing_up.json",
             app=app,
             excel_path=excel_path,
             expect_table=True,

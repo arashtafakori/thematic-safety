@@ -28,7 +28,7 @@ class Phase1FamiliarizationFrame(BaseStepPage):
         super().__init__(
             parent,
             title="Phase 1 - Familiarization",
-            prompt_config_filename="step_2_phase_1_familiarization.json",
+            prompt_config_filename="configuration/step_2_phase_1_familiarization.json",
             app=app,
             excel_path=excel_path,
             expect_table=False,

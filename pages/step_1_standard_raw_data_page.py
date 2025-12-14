@@ -22,7 +22,7 @@ class RawDataFrame(BaseStepPage):
         super().__init__(
             parent,
             title="Standard raw data",
-            prompt_config_filename="step_1_standard_raw_data.json",
+            prompt_config_filename="configuration/step_1_standard_raw_data.json",
             app=app,
             excel_path=excel_path,
             expect_table=True,

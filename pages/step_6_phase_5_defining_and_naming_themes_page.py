@@ -27,7 +27,7 @@ class Phase5DefiningAndNamingThemesFrame(BaseStepPage):
         super().__init__(
             parent,
             title="Phase 5 - Defining and Naming Themes",
-            prompt_config_filename="step_6_phase_5_defining_and_naming_themes.json",
+            prompt_config_filename="configuration/step_6_phase_5_defining_and_naming_themes.json",
             app=app,
             excel_path=excel_path,
             expect_table=True,

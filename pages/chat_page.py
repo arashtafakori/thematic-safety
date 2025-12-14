@@ -66,7 +66,7 @@ IMPORTANT RULES:
 
         # Settings
         self.project_root = Path(__file__).resolve().parent.parent
-        self.settings_path = self.project_root / "settings.json"
+        self.settings_path = self.project_root / "configuration" / "settings.json"
         self.settings = self._load_settings()
 
         # Provider/model selection

@@ -27,7 +27,7 @@ class Phase4ReviewingThemesFrame(BaseStepPage):
         super().__init__(
             parent,
             title="Phase 4 - Reviewing Themes",
-            prompt_config_filename="step_5_phase_4_reviewing_themes.json",
+            prompt_config_filename="configuration/step_5_phase_4_reviewing_themes.json",
             app=app,
             excel_path=excel_path,
             expect_table=True,

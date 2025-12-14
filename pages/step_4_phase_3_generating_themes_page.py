@@ -27,7 +27,7 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
         super().__init__(
             parent,
             title="Phase 3 - Generating Themes",
-            prompt_config_filename="step_4_phase_3_generating_themes.json",
+            prompt_config_filename="configuration/step_4_phase_3_generating_themes.json",
             app=app,
             excel_path=excel_path,
             expect_table=True,
