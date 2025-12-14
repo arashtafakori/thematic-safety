@@ -136,3 +136,4 @@ class GeminiService:
             timestamp = datetime.now().isoformat()
             f.write(f"[{timestamp}] {message}\n")
             print(f"[{timestamp}] {message}")
+

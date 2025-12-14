@@ -23,3 +23,4 @@ def get_step_2_prompt(base_prompt: str, data_payload: Dict[str, Any]) -> str:
         "Do not include extra commentary, code fences, or Markdown."
     )
     return f"{instructions}\n\ndata = {json.dumps(data_payload, ensure_ascii=False, indent=2)}"
+

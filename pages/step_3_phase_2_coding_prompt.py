@@ -30,3 +30,4 @@ def get_step_3_prompt(base_prompt: str, data_payload: Dict[str, Any]) -> str:
         "IMPORTANT: The 'coding_table' Do not include extra commentary, code fences, or Markdown."
     )
     return f"{instructions}\n\ndata = {json.dumps(data_payload, ensure_ascii=False, indent=2)}"
+

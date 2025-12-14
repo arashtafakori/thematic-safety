@@ -338,3 +338,4 @@ class Phase2CodingFrame(BaseStepPage):
             widget.insert("end", line + "\n", tuple(tags))
         
         widget.configure(state="disabled")
+
