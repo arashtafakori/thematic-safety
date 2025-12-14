@@ -13,6 +13,10 @@ from services.deepseek_service import DeepseekService
 from services.ollama_service import OllamaService
 from services.gemini_service import GeminiService
 from services.gemini_service import GeminiService
+from pages.step_1_standard_raw_prompt import get_step_1_prompt
+from pages.step_2_phase_1_familiarization_prompt import get_step_2_prompt
+from pages.step_3_phase_2_coding_prompt import get_step_3_prompt
+from pages.default_prompt import get_default_prompt
 
 
 class PromptEditor(tk.Toplevel):
@@ -703,73 +707,13 @@ class PromptTab(tk.Frame):
         response_format = getattr(self.parent_frame, "response_format", None)
 
         if response_format == "explanation_and_two_tables":
-            instructions = (
-                f"{base_prompt}\n\n"
-                "You are given the user's tabular data as JSON under the `data` key below.\n"
-                "Transform it according to the instructions above and respond ONLY with valid JSON "
-                "that matches this schema:\n"
-                "{\n"
-                '  "explanation": "Your text explanation here (can be Markdown)",\n'
-                '  "evaluated_data_table": {\n'
-                '    "columns": ["Column from Data Tab", "Another Column", ...],\n'
-                '    "rows": [\n'
-                '      ["evaluated value", "...", ...],\n'
-                '      ["...", "...", ...]\n'
-                "    ]\n"
-                "  },\n"
-                '  "coding_table": {\n'
-                '    "columns": ["Unique Code ID", "Code Name", "Description", ...],\n'
-                '    "rows": [\n'
-                '      ["1", "Code A", "Description for A", ...],\n'
-                '      ["2", "Code B", "Description for B", ...]\n'
-                "    ]\n"
-                "  }\n"
-                "}\n"
-                "IMPORTANT: The 'coding_table' must contain a column with a unique number/ID for each code.\n"
-                "Do not include extra commentary, code fences, or Markdown."
-            )
+            return get_step_3_prompt(base_prompt, data_payload)
         elif response_format == "explanation_and_table":
-            instructions = (
-                f"{base_prompt}\n\n"
-                "You are given the user's tabular data as JSON under the `data` key below.\n"
-                "Transform it according to the instructions above and respond ONLY with valid JSON "
-                "that matches this schema:\n"
-                "{\n"
-                '  "explanation": "Your text explanation here (can be Markdown)",\n'
-                '  "coding_table": {\n'
-                '    "columns": ["New Column A", "New Column B", ...],\n'
-                '    "rows": [\n'
-                '      ["valueA1", "valueB1", ...],\n'
-                '      ["valueA2", "valueB2", ...]\n'
-                "    ]\n"
-                "  }\n"
-                "}\n"
-                "Do not include extra commentary, code fences, or Markdown."
-            )
+            return get_step_2_prompt(base_prompt, data_payload)
         elif self.expect_table:
-            instructions = (
-                f"{base_prompt}\n\n"
-                "You are given the user's tabular data as JSON under the `data` key below.\n"
-                "Transform it according to the instructions above and respond ONLY with valid JSON "
-                "that matches this schema:\n"
-                "{\n"
-                '  "columns": ["Column A", "Column B", ...],\n'
-                '  "rows": [\n'
-                '    ["value11", "value12", ...],\n'
-                '    ["value21", "value22", ...]\n'
-                "  ]\n"
-                "}\n"
-                "Do not include extra commentary, code fences, or Markdown."
-            )
+            return get_step_1_prompt(base_prompt, data_payload)
         else:
-            instructions = (
-                f"{base_prompt}\n\n"
-                "You are given the user's tabular data as JSON under the `data` key below.\n"
-                "Use it to craft a comprehensive response. You may respond in Markdown "
-                "with headings, lists, or tables as appropriate. Do not wrap the entire "
-                "response in code fences unless explicitly requested."
-            )
-        return f"{instructions}\n\ndata = {json.dumps(data_payload, ensure_ascii=False, indent=2)}"
+            return get_default_prompt(base_prompt, data_payload)
 
     def _generate_final_prompt(self) -> Optional[str]:
         prompt_text = self.prompt_text.get("1.0", "end-1c").strip()
