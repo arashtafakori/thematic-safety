@@ -20,14 +20,13 @@ def get_step_3_prompt(base_prompt: str, data_payload: Dict[str, Any]) -> str:
         "    ]\n"
         "  },\n"
         '  "coding_table": {\n'
-        '    "columns": ["Unique Code ID", "Code Name", "Description", ...],\n'
+        '    "columns": ["Code Name", ...],\n'
         '    "rows": [\n'
-        '      ["1", "Code A", "Description for A", ...],\n'
-        '      ["2", "Code B", "Description for B", ...]\n'
+        '      ["Code A", ...],\n'
+        '      ["Code B", ...]\n'
         "    ]\n"
         "  }\n"
         "}\n"
-        "IMPORTANT: The 'coding_table' must contain a column with a unique number/ID for each code.\n"
-        "Do not include extra commentary, code fences, or Markdown."
+        "IMPORTANT: The 'coding_table' Do not include extra commentary, code fences, or Markdown."
     )
     return f"{instructions}\n\ndata = {json.dumps(data_payload, ensure_ascii=False, indent=2)}"
