@@ -543,3 +543,5 @@ class BasePromptPage(tk.Frame):
         except OSError as exc:
             messagebox.showerror("Prompt Editor", f"Unable to save prompt:\n{exc}")
 
+
+

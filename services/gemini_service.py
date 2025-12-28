@@ -137,3 +137,5 @@ class GeminiService:
             f.write(f"[{timestamp}] {message}\n")
             print(f"[{timestamp}] {message}")
 
+
+
