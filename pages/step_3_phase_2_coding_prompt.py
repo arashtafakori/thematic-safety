@@ -20,16 +20,17 @@ def get_step_3_prompt(base_prompt: str, data_payload: Dict[str, Any]) -> str:
         "    ]\n"
         "  },\n"
         '  "coding_table": {\n'
-        '    "columns": ["Code Name", ...],\n'
+        '    "columns": ["Code Name", "Year", "Department"],\n'
         '    "rows": [\n'
-        '      ["Code A", ...],\n'
-        '      ["Code B", ...]\n'
+        '      ["Code A", "Year", "Department"],\n'
+        '      ["Code B", "Year", "Department"]\n'
         "    ]\n"
         "  }\n"
         "}\n"
         "IMPORTANT: The 'coding_table' Do not include extra commentary, code fences, or Markdown."
     )
     return f"{instructions}\n\ndata = {json.dumps(data_payload, ensure_ascii=False, indent=2)}"
+
 
 
 

@@ -40,6 +40,11 @@ class Phase2CodingFrame(BaseStepPage):
         self.coding_columns: list[str] = []
         self.coding_rows: list[list[str]] = []
 
+        self.is_coding_grouped = False
+        self.group_button: tk.Button | None = None
+        self.default_button: tk.Button | None = None
+        self.coding_search_var: tk.StringVar | None = None
+
         self.progress_label: tk.Label | None = None
 
         super().__init__(
@@ -114,11 +119,20 @@ class Phase2CodingFrame(BaseStepPage):
         table_frame = tk.Frame(parent, bg="#ffffff")
         table_frame.pack(fill="both", expand=True, padx=5, pady=5)
         search_var = tk.StringVar()
+        if table_key == "coding":
+            self.coding_search_var = search_var
+        
         search_frame = tk.Frame(table_frame, bg="#ffffff")
         search_frame.pack(fill="x", pady=(0, 6))
         tk.Label(search_frame, text="Search:", bg="#ffffff").pack(side="left")
         search_entry = tk.Entry(search_frame, textvariable=search_var)
         search_entry.pack(side="left", fill="x", expand=True, padx=(8, 0))
+
+        if table_key == "coding":
+            self.default_button = tk.Button(search_frame, text="See as default", command=self._toggle_coding_grouping, font=("Arial", 9))
+            self.group_button = tk.Button(search_frame, text="Group by Coding name", command=self._toggle_coding_grouping, font=("Arial", 9))
+            self.group_button.pack(side="right", padx=(5, 0))
+
         tree = TableWidget(table_frame, columns=columns)
         self._configure_tree_columns(tree, columns)
         tree.tag_configure("oddrow", background="white")
@@ -135,7 +149,8 @@ class Phase2CodingFrame(BaseStepPage):
             elif table_key == "evaluated":
                 self._apply_search_filter(tree, self.evaluated_rows, self.evaluated_columns, query)
             elif table_key == "coding":
-                self._apply_search_filter(tree, self.coding_rows, self.coding_columns, query)
+                # For coding table, we use our specialized update method that handles grouping
+                self._update_coding_table_display(query)
 
         search_var.trace_add("write", _on_search)
         return tree
@@ -189,18 +204,23 @@ class Phase2CodingFrame(BaseStepPage):
         setattr(self, cols_attr, list(columns))
         getattr(self, rows_attr).clear()
         self._configure_tree_columns(tree, columns)
-        for row_id in tree.get_children(): tree.delete(row_id)
         
         normalized_rows = []
         for index, values in enumerate(rows):
             row_values = [str(v) for v in values]
             if len(row_values) < len(columns): row_values.extend([""] * (len(columns) - len(row_values)))
             elif len(row_values) > len(columns): row_values = row_values[:len(columns)]
-            tag = "evenrow" if index % 2 == 0 else "oddrow"
-            tree.insert("", "end", values=row_values, tags=(tag,))
             normalized_rows.append(row_values)
             
         setattr(self, rows_attr, normalized_rows)
+
+        if table_key == "coding":
+            self._update_coding_table_display()
+        else:
+            for row_id in tree.get_children(): tree.delete(row_id)
+            for index, row_values in enumerate(normalized_rows):
+                tag = "evenrow" if index % 2 == 0 else "oddrow"
+                tree.insert("", "end", values=row_values, tags=(tag,))
 
     def _append_processed_table(self, rows, columns, table_key: str):
         tree, cols_attr, rows_attr = None, None, None
@@ -229,12 +249,16 @@ class Phase2CodingFrame(BaseStepPage):
             row_values = [str(v) for v in values]
             if len(row_values) < len(target_cols): row_values.extend([""] * (len(target_cols) - len(row_values)))
             elif len(row_values) > len(target_cols): row_values = row_values[:len(target_cols)]
-            
-            tag = "evenrow" if (start_index + index) % 2 == 0 else "oddrow"
-            tree.insert("", "end", values=row_values, tags=(tag,))
             normalized_rows.append(row_values)
         
         current_rows.extend(normalized_rows)
+
+        if table_key == "coding":
+            self._update_coding_table_display()
+        else:
+            for index, row_values in enumerate(normalized_rows):
+                tag = "evenrow" if (start_index + index) % 2 == 0 else "oddrow"
+                tree.insert("", "end", values=row_values, tags=(tag,))
 
     def _set_processed_text(self, text: str):
         self.processed_text_value = text
@@ -408,6 +432,81 @@ class Phase2CodingFrame(BaseStepPage):
         if self.progress_label: self.progress_label.config(text="")
         self._clear_processed_sheets()
         self._notify_phase_reset()
+
+    def _toggle_coding_grouping(self):
+        self.is_coding_grouped = not self.is_coding_grouped
+        if self.is_coding_grouped:
+            if self.group_button: self.group_button.pack_forget()
+            if self.default_button: self.default_button.pack(side="right", padx=(5, 0))
+        else:
+            if self.default_button: self.default_button.pack_forget()
+            if self.group_button: self.group_button.pack(side="right", padx=(5, 0))
+        
+        query = self.coding_search_var.get() if self.coding_search_var else ""
+        self._update_coding_table_display(query)
+
+    def _update_coding_table_display(self, query: str = ""):
+        if not self.coding_tree: return
+        
+        tree = self.coding_tree
+        rows = self.coding_rows
+        columns = self.coding_columns
+        
+        # Clear existing items
+        for item in tree.get_children():
+            tree.delete(item)
+            
+        if not rows: return
+
+        # Apply search filter if query is provided
+        filtered_rows = rows
+        if query:
+            query = query.lower()
+            filtered_rows = [row for row in rows if query in " ".join(map(str, row)).lower()]
+
+        if not self.is_coding_grouped:
+            # Default view: Flat list
+            tree.column("#0", width=40, stretch=False)
+            for index, row in enumerate(filtered_rows):
+                tag = "evenrow" if index % 2 == 0 else "oddrow"
+                tree.insert("", "end", values=row, tags=(tag,))
+        else:
+            # Grouped view: Group by "Code Name"
+            tree.column("#0", width=250, stretch=True)
+            # Find index of "Code Name" column
+            code_col_idx = -1
+            for i, col in enumerate(columns):
+                if col.lower() in ["code name", "coding name"]:
+                    code_col_idx = i
+                    break
+            
+            if code_col_idx == -1:
+                # If column not found, fallback to default view
+                for index, row in enumerate(filtered_rows):
+                    tag = "evenrow" if index % 2 == 0 else "oddrow"
+                    tree.insert("", "end", values=row, tags=(tag,))
+                return
+
+            # Grouping
+            groups = {}
+            for row in filtered_rows:
+                code_name = row[code_col_idx]
+                if code_name not in groups:
+                    groups[code_name] = []
+                groups[code_name].append(row)
+            
+            # Sort groups by code name
+            sorted_codes = sorted(groups.keys())
+            
+            for code_name in sorted_codes:
+                group_rows = groups[code_name]
+                count = len(group_rows)
+                # Insert parent node with count - we use text for the group title
+                # TableWidget uses column #0 for the text property.
+                parent_id = tree.insert("", "end", text=f"{code_name} ({count})", open=True)
+                for index, row in enumerate(group_rows):
+                    tag = "evenrow" if index % 2 == 0 else "oddrow"
+                    tree.insert(parent_id, "end", values=row, tags=(tag,))
 
     def _apply_search_filter(self, tree: ttk.Treeview, rows: list[list[str]], columns: list[str], query: str):
         for row_id in tree.get_children(): tree.delete(row_id)
