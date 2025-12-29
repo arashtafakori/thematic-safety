@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 import tkinter as tk
 from tkinter import messagebox, ttk
@@ -14,16 +15,17 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
         self.app = app
         self.excel_path = excel_path
         self.sheet_name = "step_4_phase_3_generating_themes"
-        self.source_sheet_name = "step_1_standard_raw_data"
+        self.source_sheet_name = "step_3_phase_2_coding_coding_table"
 
         self.data = self._load_source_data()
         self.table_columns = self._infer_columns()
-        self.processed_columns = list(self.table_columns)
         self.data_rows: list[list[str]] = []
-        self.processed_rows: list[list[str]] = []
+
+        self.response_format = "step_4_themes"
 
         self.data_tree: ttk.Treeview | None = None
-        self.processed_tree: ttk.Treeview | None = None
+        self.processed_text_widget: tk.Text | None = None
+        self.processed_text_value = ""
 
         super().__init__(
             parent,
@@ -31,7 +33,7 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
             prompt_config_filename="configuration/step_4_phase_3_generating_themes.json",
             app=app,
             excel_path=excel_path,
-            expect_table=True,
+            expect_table=False,
         )
 
         self._populate_data_table()
@@ -94,7 +96,45 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
         self.data_tree = self._create_table(data_tab, self.table_columns, table_key="data")
 
     def _build_processed_tab(self, processed_tab: tk.Frame):
-        self.processed_tree = self._create_table(processed_tab, self.processed_columns, table_key="processed")
+        self._build_processed_text_area(processed_tab)
+
+    def _build_processed_text_area(self, parent):
+        container = tk.Frame(parent, bg="#ffffff")
+        container.pack(fill="both", expand=True, padx=4, pady=4)
+
+        tk.Label(
+            container,
+            text="Processed Result (Markdown preview)",
+            anchor="w",
+            bg="#ffffff",
+            font=("Arial", 10, "bold"),
+        ).pack(anchor="w", pady=(0, 6))
+
+        text_frame = tk.Frame(container, bg="#ffffff")
+        text_frame.pack(fill="both", expand=True)
+
+        text_widget = tk.Text(
+            text_frame,
+            wrap="word",
+            state="disabled",
+            bg="#ffffff",
+            font=("Arial", 11),
+        )
+        text_widget.pack(side="left", fill="both", expand=True)
+
+        text_widget.tag_configure("h1", font=("Arial", 16, "bold"))
+        text_widget.tag_configure("h2", font=("Arial", 14, "bold"))
+        text_widget.tag_configure("h3", font=("Arial", 12, "bold"))
+        text_widget.tag_configure("bold", font=("Arial", 11, "bold"))
+        text_widget.tag_configure("italic", font=("Arial", 11, "italic"))
+        text_widget.tag_configure("code", font=("Courier New", 10), background="#f0f0f0")
+        text_widget.tag_configure("bullet", lmargin1=25, lmargin2=45)
+
+        scrollbar = ttk.Scrollbar(text_frame, orient="vertical", command=text_widget.yview)
+        scrollbar.pack(side="right", fill="y")
+        text_widget.configure(yscrollcommand=scrollbar.set)
+
+        self.processed_text_widget = text_widget
 
     def _create_table(self, parent, columns, table_key: str):
         table_frame = tk.Frame(parent, bg="#ffffff")
@@ -123,10 +163,7 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
 
         def _on_search(*_):
             query = search_var.get().strip().lower()
-            if table_key == "data":
-                self._apply_search_filter(tree, self.data_rows, self.table_columns, query)
-            else:
-                self._apply_search_filter(tree, self.processed_rows, self.processed_columns, query)
+            self._apply_search_filter(tree, self.data_rows, self.table_columns, query)
 
         search_var.trace_add("write", _on_search)
         return tree
@@ -163,47 +200,23 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
             self.data_tree.insert("", "end", values=values, tags=(tag,))
             self.data_rows.append(values)
 
-    def _populate_processed_table(self, rows, columns=None):
-        if self.processed_tree is None:
+    def _set_processed_text(self, text: str):
+        self.processed_text_value = text
+        if self.processed_text_widget is None:
             return
+        self._render_markdown_text(text)
 
-        target_columns = columns or self.table_columns
-        self.processed_columns = list(target_columns)
-        self._configure_tree_columns(self.processed_tree, self.processed_columns)
-
-        for row_id in self.processed_tree.get_children():
-            self.processed_tree.delete(row_id)
-
-        normalized_rows: list[list[str]] = []
-
-        for index, values in enumerate(rows):
-            if isinstance(values, dict):
-                row_values = [str(values.get(col, "")) for col in self.processed_columns]
-            else:
-                row_values = [str(value) for value in values]
-                if len(row_values) < len(self.processed_columns):
-                    row_values.extend([""] * (len(self.processed_columns) - len(row_values)))
-                elif len(row_values) > len(self.processed_columns):
-                    row_values = row_values[: len(self.processed_columns)]
-            tag = "evenrow" if index % 2 == 0 else "oddrow"
-            self.processed_tree.insert("", "end", values=row_values, tags=(tag,))
-            normalized_rows.append(row_values)
-
-        if normalized_rows:
-            if self.reset_button:
-                self.reset_button.config(state="normal")
-            self.processed_rows = normalized_rows
-            self._persist_processed_data(self.processed_columns, normalized_rows)
-            self._notify_phase_ready()
-        else:
-            self.processed_rows = []
-            self._clear_processed_sheet()
-            self._notify_phase_reset()
+    def _handle_text_result(self, text: str):
+        if self.reset_button:
+            self.reset_button.config(state="normal")
+        self._set_processed_text(text)
+        self._persist_processed_text(text)
+        self._notify_phase_ready()
 
     # ------------------------------------------------------------------ #
     # Persistence helpers
     # ------------------------------------------------------------------ #
-    def _persist_processed_data(self, columns: list[str], rows: list[list[str]]):
+    def _persist_processed_text(self, text: str):
         if not self.excel_path:
             return
 
@@ -213,10 +226,8 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
         try:
             if excel_path.exists():
                 workbook = load_workbook(excel_path)
-                is_new_workbook = False
             else:
                 workbook = Workbook()
-                is_new_workbook = True
         except Exception as exc:  # noqa: BLE001
             messagebox.showerror("Excel", f"Unable to open Excel file:\n{exc}")
             return
@@ -225,16 +236,14 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
             worksheet = workbook[sheet_name]
             worksheet.delete_rows(1, worksheet.max_row)
         else:
-            if is_new_workbook and len(workbook.sheetnames) == 1 and workbook.active:
+            if len(workbook.sheetnames) == 1 and workbook.active:
                 worksheet = workbook.active
                 worksheet.title = sheet_name
                 worksheet.delete_rows(1, worksheet.max_row)
             else:
                 worksheet = workbook.create_sheet(title=sheet_name)
 
-        worksheet.append([str(col) for col in columns])
-        for row in rows:
-            worksheet.append([str(value) for value in row])
+        worksheet.cell(row=1, column=1, value=text)
 
         try:
             workbook.save(excel_path)
@@ -285,30 +294,14 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
             return
 
         worksheet = workbook[sheet_name]
-        rows = list(worksheet.iter_rows(values_only=True))
+        existing_value = worksheet.cell(row=1, column=1).value
         workbook.close()
 
-        if not rows:
-            return
-
-        header = rows[0]
-        columns = [str(col) for col in header if col is not None]
-        if not columns:
-            return
-
-        data_rows: list[list[str]] = []
-        for row in rows[1:]:
-            if row is None:
-                continue
-            row_values = []
-            for i in range(len(columns)):
-                value = row[i] if i < len(row) else ""
-                row_values.append("" if value is None else str(value))
-            if any(cell for cell in row_values):
-                data_rows.append(row_values)
-
-        if data_rows:
-            self._populate_processed_table(data_rows, columns)
+        if isinstance(existing_value, str) and existing_value.strip():
+            self._set_processed_text(existing_value)
+            if self.reset_button:
+                self.reset_button.config(state="normal")
+            self._notify_phase_ready()
 
     def _notify_phase_ready(self):
         if self.app:
@@ -336,13 +329,84 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
             tag = "evenrow" if index % 2 == 0 else "oddrow"
             tree.insert("", "end", values=row, tags=(tag,))
 
-    def _reset_processed_data(self):
-        if self.processed_tree is None:
+    def _render_markdown_text(self, text: str):
+        widget = self.processed_text_widget
+        if widget is None:
             return
 
-        for row_id in self.processed_tree.get_children():
-            self.processed_tree.delete(row_id)
-        self.processed_rows.clear()
+        widget.configure(state="normal")
+        widget.delete("1.0", "end")
+
+        if not text.strip():
+            widget.insert("end", "No processed content yet.\n")
+            widget.configure(state="disabled")
+            return
+
+        in_code_block = False
+        buffer_lines = text.splitlines()
+
+        for raw_line in buffer_lines:
+            line = raw_line.rstrip()
+            stripped = line.strip()
+
+            if stripped.startswith("```"):
+                in_code_block = not in_code_block
+                if not in_code_block:
+                    widget.insert("end", "\n")
+                continue
+
+            if in_code_block:
+                widget.insert("end", raw_line + "\n", ("code",))
+                continue
+
+            if stripped.startswith("### "):
+                widget.insert("end", stripped[4:] + "\n", ("h3",))
+            elif stripped.startswith("## "):
+                widget.insert("end", stripped[3:] + "\n", ("h2",))
+            elif stripped.startswith("# "):
+                widget.insert("end", stripped[2:] + "\n", ("h1",))
+            elif re.match(r"^(\d+)\.\s+", stripped):
+                content = re.sub(r"^\d+\.\s+", "", stripped)
+                widget.insert("end", f"• ", ("bullet",))
+                self._insert_inline_segments(content, base_tags=("bullet",))
+                widget.insert("end", "\n")
+            elif stripped.startswith(("- ", "* ")):
+                content = stripped[2:].strip()
+                widget.insert("end", "• ", ("bullet",))
+                self._insert_inline_segments(content, base_tags=("bullet",))
+                widget.insert("end", "\n")
+            elif not stripped:
+                widget.insert("end", "\n")
+            else:
+                self._insert_inline_segments(line)
+                widget.insert("end", "\n")
+
+        widget.configure(state="disabled")
+
+    def _insert_inline_segments(self, text: str, base_tags: tuple[str, ...] | None = None):
+        widget = self.processed_text_widget
+        if widget is None:
+            return
+
+        pattern = re.compile(r"(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_)")
+        parts = pattern.split(text)
+
+        for part in parts:
+            if part is None or part == "":
+                continue
+            tags = list(base_tags or [])
+
+            if part.startswith("`") and part.endswith("`"):
+                widget.insert("end", part[1:-1], ("code", *tags))
+            elif (part.startswith("**") and part.endswith("**")) or (part.startswith("__") and part.endswith("__")):
+                widget.insert("end", part[2:-2], ("bold", *tags))
+            elif (part.startswith("*") and part.endswith("*")) or (part.startswith("_") and part.endswith("_")):
+                widget.insert("end", part[1:-1], ("italic", *tags))
+            else:
+                widget.insert("end", part, tuple(tags))
+
+    def _reset_processed_data(self):
+        self._set_processed_text("")
 
         if self.reset_button:
             self.reset_button.config(state="disabled")

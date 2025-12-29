@@ -16,6 +16,7 @@ from services.gemini_service import GeminiService
 from pages.step_1_standard_raw_prompt import get_step_1_prompt
 from pages.step_2_phase_1_familiarization_prompt import get_step_2_prompt
 from pages.step_3_phase_2_coding_prompt import get_step_3_prompt
+from pages.step_4_phase_3_generating_themes_prompt import get_step_4_prompt
 from pages.default_prompt import get_default_prompt
 
 
@@ -710,6 +711,8 @@ class PromptTab(tk.Frame):
             return get_step_3_prompt(base_prompt, data_payload)
         elif response_format == "explanation_and_table":
             return get_step_2_prompt(base_prompt, data_payload)
+        elif response_format == "step_4_themes":
+            return get_step_4_prompt(base_prompt, data_payload)
         elif self.expect_table:
             return get_step_1_prompt(base_prompt, data_payload)
         else:
