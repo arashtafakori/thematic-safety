@@ -46,8 +46,14 @@ class SettingsFrame(tk.Frame):
                 },
                 "gemini": {
                     "api_key": "",
-                    "models": ["gemini-pro"],
-                    "selected_model": "gemini-pro",
+                    "models": [
+                        "gemini-1.5-flash", 
+                        "gemini-1.5-pro", 
+                        "gemini-2.0-flash-exp",
+                        "gemini-3-flash",
+                        "gemini-3-pro"
+                    ],
+                    "selected_model": "gemini-1.5-flash",
                 },
             },
         }

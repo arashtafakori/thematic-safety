@@ -165,6 +165,11 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
         self.processed_tabs: list[tk.Frame | None] = [None, None, None]
         self.processed_notebook: ttk.Notebook | None = None
         
+        # Widgets for Data Tab (to show generated themes when done)
+        self.data_text_widgets: list[tk.Text | None] = [None, None, None]
+        self.data_tabs: list[tk.Frame | None] = [None, None, None]
+        self.data_notebook: ttk.Notebook | None = None
+        
         self.progress_label: tk.Label | None = None
 
         super().__init__(
@@ -238,8 +243,66 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
     # Tab content builders (Data / Processed data)
     # ------------------------------------------------------------------ #
     def _build_data_tab(self, data_tab: tk.Frame):
-        self.data_tree = self._create_table(data_tab, self.table_columns, table_key="data")
+        """
+        Build the Data tab. 
+        Shows a notebook with:
+        1. Source Codes (from Step 3)
+        2. Generated Themes Part 1
+        3. Generated Themes Part 2
+        4. Generated Themes Part 3
+        """
+        container = tk.Frame(data_tab, bg="#ffffff")
+        container.pack(fill="both", expand=True, padx=4, pady=4)
+
+        self.data_notebook = ttk.Notebook(container)
+        self.data_notebook.pack(fill="both", expand=True)
+
+        # Tab 1: Source Codes
+        source_tab = tk.Frame(self.data_notebook, bg="#ffffff")
+        self.data_notebook.add(source_tab, text="Source Codes (Step 3)")
+        self.data_tree = self._create_table(source_tab, self.table_columns, table_key="data")
+
+        # Tabs 2-4: Generated Themes
+        tab_titles = [
+            "PART 1: GENERAL",
+            "PART 2: YEAR-BASED", 
+            "PART 3: DEPARTMENT"
+        ]
         
+        for i in range(3):
+            tab = tk.Frame(self.data_notebook, bg="#ffffff")
+            self.data_notebook.add(tab, text=tab_titles[i])
+            self.data_tabs[i] = tab
+            self._build_data_text_area(tab, i)
+
+    def _build_data_text_area(self, parent, part_index: int):
+        text_frame = tk.Frame(parent, bg="#ffffff")
+        text_frame.pack(fill="both", expand=True)
+
+        text_widget = tk.Text(
+            text_frame,
+            wrap="word",
+            state="disabled",
+            bg="#ffffff",
+            font=("Arial", 11),
+        )
+        text_widget.pack(side="left", fill="both", expand=True)
+
+        # Tags for markdown rendering
+        text_widget.tag_configure("h1", font=("Arial", 16, "bold"))
+        text_widget.tag_configure("h2", font=("Arial", 14, "bold"))
+        text_widget.tag_configure("h3", font=("Arial", 12, "bold"))
+        text_widget.tag_configure("bold", font=("Arial", 11, "bold"))
+        text_widget.tag_configure("italic", font=("Arial", 11, "italic"))
+        text_widget.tag_configure("code", font=("Courier New", 10), background="#f0f0f0")
+        text_widget.tag_configure("bullet", lmargin1=25, lmargin2=45)
+
+        scrollbar = ttk.Scrollbar(text_frame, orient="vertical", command=text_widget.yview)
+        scrollbar.pack(side="right", fill="y")
+        text_widget.configure(yscrollcommand=scrollbar.set)
+
+        self.data_text_widgets[part_index] = text_widget
+
     def _build_prompt_tab(self, parent: tk.Frame):
         """
         Override to use Phase3PromptTab.
@@ -379,9 +442,14 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
         if part_index < 0 or part_index >= 3:
             return
         self.processed_text_values[part_index] = text
-        if self.processed_text_widgets[part_index] is None:
-            return
-        self._render_markdown_text(text, part_index)
+        
+        # Update Processed data tab
+        if self.processed_text_widgets[part_index] is not None:
+            self._render_markdown_text(text, part_index, is_data_tab=False)
+            
+        # Update Data tab
+        if self.data_text_widgets[part_index] is not None:
+            self._render_markdown_text(text, part_index, is_data_tab=True)
     
     def update_part_result(self, text: str, part_index: int):
         """Update and persist result for a specific part."""
@@ -544,6 +612,13 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
             # Only enable if all 3 parts have content
             if all(val and val.strip() for val in self.processed_text_values):
                 self.app.enable_phase_button("Phase 4- Reviewing Themes")
+                self.app.enable_phase_button("Phase 5- Defining and Naming Themes")
+                
+                # Notify downstream pages to reload their input data
+                for phase_name in ["Phase 4- Reviewing Themes", "Phase 5- Defining and Naming Themes"]:
+                    page = self.app.page_panels.get(phase_name)
+                    if page and hasattr(page, "_load_input_data"):
+                        page._load_input_data()
 
     def _notify_phase_reset(self):
         if self.app and hasattr(self.app, "disable_phase_button"):
@@ -567,10 +642,11 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
             tag = "evenrow" if index % 2 == 0 else "oddrow"
             tree.insert("", "end", values=row, tags=(tag,))
 
-    def _render_markdown_text(self, text: str, part_index: int = 0):
+    def _render_markdown_text(self, text: str, part_index: int = 0, is_data_tab: bool = False):
         if part_index < 0 or part_index >= 3:
             return
-        widget = self.processed_text_widgets[part_index]
+        
+        widget = self.data_text_widgets[part_index] if is_data_tab else self.processed_text_widgets[part_index]
         if widget is None:
             return
 
@@ -608,25 +684,26 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
             elif re.match(r"^(\d+)\.\s+", stripped):
                 content = re.sub(r"^\d+\.\s+", "", stripped)
                 widget.insert("end", f"• ", ("bullet",))
-                self._insert_inline_segments(content, base_tags=("bullet",), part_index=part_index)
+                self._insert_inline_segments(content, base_tags=("bullet",), part_index=part_index, is_data_tab=is_data_tab)
                 widget.insert("end", "\n")
             elif stripped.startswith(("- ", "* ")):
                 content = stripped[2:].strip()
                 widget.insert("end", "• ", ("bullet",))
-                self._insert_inline_segments(content, base_tags=("bullet",), part_index=part_index)
+                self._insert_inline_segments(content, base_tags=("bullet",), part_index=part_index, is_data_tab=is_data_tab)
                 widget.insert("end", "\n")
             elif not stripped:
                 widget.insert("end", "\n")
             else:
-                self._insert_inline_segments(line, part_index=part_index)
+                self._insert_inline_segments(line, part_index=part_index, is_data_tab=is_data_tab)
                 widget.insert("end", "\n")
 
         widget.configure(state="disabled")
 
-    def _insert_inline_segments(self, text: str, base_tags: tuple[str, ...] | None = None, part_index: int = 0):
+    def _insert_inline_segments(self, text: str, base_tags: tuple[str, ...] | None = None, part_index: int = 0, is_data_tab: bool = False):
         if part_index < 0 or part_index >= 3:
             return
-        widget = self.processed_text_widgets[part_index]
+        
+        widget = self.data_text_widgets[part_index] if is_data_tab else self.processed_text_widgets[part_index]
         if widget is None:
             return
 
@@ -683,7 +760,9 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
             "step_5_phase_4_reviewing_themes_part_1",
             "step_5_phase_4_reviewing_themes_part_2",
             "step_5_phase_4_reviewing_themes_part_3",
-            "step_6_phase_5_defining_and_naming_themes",
+            "step_6_phase_5_defining_and_naming_themes_part_1",
+            "step_6_phase_5_defining_and_naming_themes_part_2",
+            "step_6_phase_5_defining_and_naming_themes_part_3",
             "step_7_phase_6_writing_up",
         ]
 

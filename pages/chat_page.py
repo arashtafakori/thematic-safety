@@ -9,7 +9,6 @@ from typing import Optional
 from services.deepseek_service import DeepseekService
 from services.ollama_service import OllamaService
 from services.gemini_service import GeminiService
-from services.gemini_service import GeminiService
 
 
 class ChatPanel(tk.Frame):
@@ -640,7 +639,16 @@ IMPORTANT RULES:
                         combined = "\n".join(t.strip() for t in texts if t.strip())
                         if combined:
                             return combined
-        except AttributeError:
+                    
+                    # If we have candidates but no text, check for finish reasons
+                    finish_reason = candidates[0].get("finishReason")
+                    if finish_reason:
+                        if finish_reason == "SAFETY":
+                            return "Response blocked by Gemini safety filters."
+                        if finish_reason == "RECITATIONS":
+                            return "Response blocked by Gemini recitation filters."
+                        return f"Gemini request finished with reason: {finish_reason}"
+        except Exception as e:
             pass
 
         # Deepseek / OpenAI-style
@@ -653,10 +661,10 @@ IMPORTANT RULES:
                     content = message.get("content")
                     if isinstance(content, str) and content.strip():
                         return content.strip()
-        except AttributeError:
+        except Exception:
             pass
 
-        return "Unable to parse AI response."
+        return "Unable to parse AI response. The service might be experiencing issues or the request was blocked."
 
     def _handle_ai_response(self, text: str, is_error: bool = False, request_id: Optional[int] = None):
         """Update UI with the AI response and reset state."""

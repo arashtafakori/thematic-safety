@@ -2,6 +2,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 import pandas as pd
 import os
+import re
 from tkinter import ttk
 
 from pages.settings_page import SettingsFrame
@@ -272,12 +273,14 @@ class ThematicApp:
                 
                 if all_phase_3_sheets_have_data:
                     self.enable_phase_button("Phase 4- Reviewing Themes")
+                    self.enable_phase_button("Phase 5- Defining and Naming Themes")
             
             # Check for legacy single sheet support (backward compatibility)
             elif 'step_4_phase_3_generating_themes' in sheet_names:
                 df = pd.read_excel(self.excel_file_path, sheet_name='step_4_phase_3_generating_themes')
                 if not df.empty:
                     self.enable_phase_button("Phase 4- Reviewing Themes")
+                    self.enable_phase_button("Phase 5- Defining and Naming Themes")
 
             # Check for Phase 4 review sheets (all three parts must exist and have data)
             phase_4_sheets = [
@@ -291,8 +294,12 @@ class ThematicApp:
             
             if all_phase_4_sheets_exist:
                 for sheet in phase_4_sheets:
-                    df = pd.read_excel(self.excel_file_path, sheet_name=sheet)
-                    if df.empty:
+                    try:
+                        df = pd.read_excel(self.excel_file_path, sheet_name=sheet, header=None)
+                        if df.empty or pd.isna(df.iloc[0, 0]) or str(df.iloc[0, 0]).strip() == "":
+                            all_phase_4_sheets_have_data = False
+                            break
+                    except Exception:
                         all_phase_4_sheets_have_data = False
                         break
                 
@@ -300,12 +307,26 @@ class ThematicApp:
                     # Check if all themes passed (all verdicts are "Pass")
                     all_themes_passed = True
                     for sheet in phase_4_sheets:
-                        df = pd.read_excel(self.excel_file_path, sheet_name=sheet)
-                        if 'Verdict' in df.columns:
-                            for verdict in df['Verdict']:
-                                if isinstance(verdict, str) and 'pass' not in verdict.lower():
-                                    all_themes_passed = False
-                                    break
+                        try:
+                            df = pd.read_excel(self.excel_file_path, sheet_name=sheet, header=None)
+                            if not df.empty:
+                                text_content = str(df.iloc[0, 0])
+                                # Check for Verdicts
+                                verdicts = re.findall(r"Verdict:\s*(.*?)(?:\n|$)", text_content, re.IGNORECASE)
+                                
+                                # If we found verdicts, check them
+                                if verdicts:
+                                    for v in verdicts:
+                                        if "pass" not in v.lower():
+                                            all_themes_passed = False
+                                            break
+                                # If text exists but no verdicts found, it might be partial/malformed, 
+                                # but we strictly require "Pass" verdicts for 100% success if any verdicts are present.
+                                # If strictly NO verdicts are found, is it a pass? 
+                                # Probably not safe to assume pass. But let's stick to explicit failure.
+                        except Exception:
+                            pass
+                            
                         if not all_themes_passed:
                             break
                     

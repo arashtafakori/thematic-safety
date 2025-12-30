@@ -12,7 +12,6 @@ import tkinter as tk
 from services.deepseek_service import DeepseekService
 from services.ollama_service import OllamaService
 from services.gemini_service import GeminiService
-from services.gemini_service import GeminiService
 from pages.step_1_standard_raw_prompt import get_step_1_prompt
 from pages.step_2_phase_1_familiarization_prompt import get_step_2_prompt
 from pages.step_3_phase_2_coding_prompt import get_step_3_prompt
@@ -805,32 +804,33 @@ class PromptTab(tk.Frame):
                 content = message.get("content")
                 if isinstance(content, str) and content.strip():
                     return content.strip()
-        except AttributeError:
+        except Exception:
             pass
         
         # Gemini-style
         try:
             candidates = response.get("candidates")
             if isinstance(candidates, list) and candidates:
-                content = candidates[0].get("content", {})
-                parts = content.get("parts", [])
-                if parts:
-                    return parts[0].get("text", "")
-        except AttributeError:
-            pass
-        
-        # Gemini-style
-        try:
-            candidates = response.get("candidates")
-            if isinstance(candidates, list) and candidates:
-                content = candidates[0].get("content", {})
-                parts = content.get("parts", [])
-                if parts:
-                    return parts[0].get("text", "")
-        except AttributeError:
+                for candidate in candidates:
+                    content = candidate.get("content", {})
+                    parts = content.get("parts", [])
+                    texts = [p.get("text", "") for p in parts if isinstance(p, dict)]
+                    combined = "\n".join(t.strip() for t in texts if t.strip())
+                    if combined:
+                        return combined
+                
+                # Check for finish reason if no content
+                finish_reason = candidates[0].get("finishReason")
+                if finish_reason:
+                    if finish_reason == "SAFETY":
+                        return "Response blocked by Gemini safety filters."
+                    if finish_reason == "RECITATIONS":
+                        return "Response blocked by Gemini recitation filters."
+                    return f"Gemini request finished with reason: {finish_reason}"
+        except Exception:
             pass
 
-        return "Unable to parse AI response."
+        return "Unable to parse AI response. The service might be experiencing issues or the request was blocked."
 
     def _extract_json_payload(self, text: str) -> Dict[str, Any]:
         stripped = text.strip()

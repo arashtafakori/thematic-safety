@@ -1,29 +1,184 @@
-from pathlib import Path
+import re
+import threading
+import time
 import tkinter as tk
+from pathlib import Path
 from tkinter import messagebox, ttk
 
 import pandas as pd
 from openpyxl import Workbook, load_workbook
 
 from .base_step_page import BaseStepPage
-from .table_widget import TableWidget
+from .prompt_widget import PromptTab
+from .step_6_phase_5_defining_and_naming_themes_prompt import get_step_6_prompt
+
+
+class Phase5PromptTab(PromptTab):
+    """
+    Specialized PromptTab for Phase 5 that processes the 3 parts of thematic analysis sequentially.
+    """
+    def __init__(self, parent, config_path: Path, parent_frame=None, **kwargs):
+        super().__init__(parent, config_path, parent_frame=parent_frame, **kwargs)
+
+    def _on_reset_and_run(self):
+        if self.request_in_progress:
+            self._cancel_current_request()
+            return
+
+        provider_key = self.provider_var.get() or "deepseek"
+        model_name = (self.model_var.get() or "").strip()
+        self._save_selection_to_settings(provider_key, model_name)
+        
+        # 1. Reset data
+        try:
+            if hasattr(self.parent_frame, "_reset_processed_data"):
+                self.parent_frame._reset_processed_data()
+        except Exception:
+            pass
+            
+        # 2. Collect data
+        if not hasattr(self.parent_frame, "input_text_values") or not any(self.parent_frame.input_text_values):
+             messagebox.showwarning("Prompt", "No input data available from Phase 3.", parent=self)
+             return
+
+        prompt_template = self.prompt_text.get("1.0", "end-1c").strip()
+        if not prompt_template:
+             messagebox.showwarning("Prompt", "Please provide a prompt.", parent=self)
+             return
+
+        # 3. Start thread
+        self.request_in_progress = True
+        self._request_counter += 1
+        request_id = self._request_counter
+        self._active_request_id = request_id
+        self._set_run_button_mode("processing")
+        self._start_timer()
+        
+        self._log(f"Starting sequential definition for 3 parts...")
+
+        thread = threading.Thread(
+            target=self._run_parts_sequence,
+            args=(prompt_template, provider_key, model_name, request_id),
+            daemon=True
+        )
+        self._request_thread = thread
+        thread.start()
+
+    def _run_parts_sequence(self, prompt_template, provider_key, model_name, request_id):
+        # Update progress to 0 of 3
+        self.after(0, lambda: self._update_parent_progress(0, 3))
+        
+        service = None
+        try:
+            service = self._create_service(provider_key, model_name)
+        except Exception as e:
+            self.after(0, lambda: self._handle_error(str(e), request_id))
+            return
+
+        for part_num in range(1, 4):
+            if request_id in self._cancelled_requests:
+                break
+            
+            # Get input text for this part
+            idx = part_num - 1
+            input_text = self.parent_frame.input_text_values[idx]
+            
+            if not input_text or not input_text.strip():
+                self._log_async(f"Part {part_num} has no input data. Skipping...")
+                self.after(0, lambda p=part_num: self._update_parent_progress(p, 3))
+                continue
+
+            self._log_async(f"Processing Part {part_num} of 3...")
+            
+            # Prepare payload
+            data_payload = {"theme_text": input_text}
+            
+            # Generate specific prompt
+            final_prompt = get_step_6_prompt(prompt_template, data_payload, part_number=part_num)
+            
+            # Retry loop
+            success = False
+            for attempt in range(3):
+                if request_id in self._cancelled_requests:
+                    break
+                try:
+                    response = service.generate_content(final_prompt)
+                    text = self._extract_response_text(response)
+                    
+                    if not text or "Unable to parse AI response" in text:
+                        raise ValueError("Empty or invalid response")
+                    
+                    self.after(0, lambda t=text, p=part_num: self._handle_part_result(t, p))
+                    self._log_async(f"Part {part_num} completed.")
+                    success = True
+                    break
+                except Exception as e:
+                     self._log_async(f"Part {part_num} attempt {attempt+1} failed: {e}")
+                     time.sleep(2)
+            
+            if not success and request_id not in self._cancelled_requests:
+                 self._log_async(f"Part {part_num} failed after retries.")
+            
+            if request_id in self._cancelled_requests:
+                break
+
+            # Update progress
+            self.after(0, lambda p=part_num: self._update_parent_progress(p, 3))
+
+        self.after(0, lambda: self._handle_sequence_completion(request_id))
+
+    def _update_parent_progress(self, current, total):
+        if hasattr(self.parent_frame, "update_progress_label"):
+            if current == "" and total == "":
+                self.parent_frame.update_progress_label("")
+            else:
+                self.parent_frame.update_progress_label(f"{current} of {total}")
+
+    def _handle_part_result(self, text, part_num):
+        idx = part_num - 1
+        if hasattr(self.parent_frame, "update_part_result"):
+             self.parent_frame.update_part_result(text, idx)
+
+    def _handle_sequence_completion(self, request_id):
+        self.request_in_progress = False
+        if self._active_request_id == request_id:
+            self._active_request_id = None
+        self._set_run_button_mode("idle")
+        self._request_thread = None
+        self._reset_timer()
+        self._log("All parts processed.")
 
 
 class Phase5DefiningAndNamingThemesFrame(BaseStepPage):
     def __init__(self, parent, *, app=None, excel_path: str | None = None):
         self.app = app
         self.excel_path = excel_path
-        self.sheet_name = "step_6_phase_5_defining_and_naming_themes"
-        self.source_sheet_name = "step_1_standard_raw_data"
+        
+        # Input sheets (from Phase 3 output)
+        self.input_sheet_names = [
+            "step_4_phase_3_generating_theme_part_1",
+            "step_4_phase_3_generating_theme_part_2",
+            "step_4_phase_3_generating_theme_part_3"
+        ]
+        
+        # Output sheets (for Phase 5)
+        self.output_sheet_names = [
+            "step_6_phase_5_defining_and_naming_themes_part_1",
+            "step_6_phase_5_defining_and_naming_themes_part_2", 
+            "step_6_phase_5_defining_and_naming_themes_part_3"
+        ]
 
-        self.data = self._load_source_data()
-        self.table_columns = self._infer_columns()
-        self.processed_columns = list(self.table_columns)
-        self.data_rows: list[list[str]] = []
-        self.processed_rows: list[list[str]] = []
-
-        self.data_tree: ttk.Treeview | None = None
-        self.processed_tree: ttk.Treeview | None = None
+        self.input_text_values = ["", "", ""]
+        self.processed_text_values = ["", "", ""]
+        
+        self.input_text_widgets: list[tk.Text | None] = [None, None, None]
+        self.processed_text_widgets: list[tk.Text | None] = [None, None, None]
+        
+        self.input_tabs: list[tk.Frame | None] = [None, None, None]
+        self.processed_tabs: list[tk.Frame | None] = [None, None, None]
+        
+        self.processed_notebook: ttk.Notebook | None = None
+        self.progress_label: tk.Label | None = None
 
         super().__init__(
             parent,
@@ -31,193 +186,263 @@ class Phase5DefiningAndNamingThemesFrame(BaseStepPage):
             prompt_config_filename="configuration/step_6_phase_5_defining_and_naming_themes.json",
             app=app,
             excel_path=excel_path,
-            expect_table=True,
+            expect_table=False, 
         )
+        
+        if self.buttons_frame:
+            self.progress_label = tk.Label(self.buttons_frame, text="", bg="#ffffff", font=("Arial", 10))
+            self.progress_label.pack(side="left", padx=(0, 10))
 
-        self._populate_data_table()
-        self._load_existing_processed_sheet()
+        self._load_input_data()
+        self._load_existing_processed_sheets()
 
     # ------------------------------------------------------------------ #
-    # Data loading helpers
+    # Data loading
     # ------------------------------------------------------------------ #
-    def _load_source_data(self) -> pd.DataFrame:
-        default_columns = ["Column 1", "Column 2", "Column 3"]
-
+    def _load_input_data(self):
+        """Load text data from Phase 3 sheets"""
         if not self.excel_path:
-            return pd.DataFrame(columns=default_columns)
+            return
 
         excel_path = Path(self.excel_path)
         if not excel_path.exists():
-            return pd.DataFrame(columns=default_columns)
+            return
 
         try:
             workbook = load_workbook(excel_path)
-        except Exception:  # noqa: BLE001
-            return pd.DataFrame(columns=default_columns)
+        except Exception: 
+            return
 
-        if self.source_sheet_name not in workbook.sheetnames:
-            workbook.close()
-            return pd.DataFrame(columns=default_columns)
-
-        worksheet = workbook[self.source_sheet_name]
-        rows = list(worksheet.iter_rows(values_only=True))
+        for i, sheet_name in enumerate(self.input_sheet_names):
+            if sheet_name in workbook.sheetnames:
+                worksheet = workbook[sheet_name]
+                cell_value = worksheet.cell(row=1, column=1).value
+                if isinstance(cell_value, str):
+                    self.input_text_values[i] = cell_value
+                    self._render_markdown_text(cell_value, i, is_input=True)
+        
         workbook.close()
 
-        if not rows:
-            return pd.DataFrame(columns=default_columns)
-
-        header = rows[0]
-        columns = [str(col) for col in header if col is not None]
-        if not columns:
-            return pd.DataFrame(columns=default_columns)
-
-        data_rows = []
-        for row in rows[1:]:
-            if row is None:
-                continue
-            values = []
-            for i in range(len(columns)):
-                value = row[i] if i < len(row) else ""
-                values.append("" if value is None else str(value))
-            if any(cell for cell in values):
-                data_rows.append(values)
-
-        if not data_rows:
-            return pd.DataFrame(columns=columns)
-
-        return pd.DataFrame(data_rows, columns=columns)
-
     # ------------------------------------------------------------------ #
-    # Tab content builders (Data / Processed data)
+    # UI Building
     # ------------------------------------------------------------------ #
     def _build_data_tab(self, data_tab: tk.Frame):
-        self.data_tree = self._create_table(data_tab, self.table_columns, table_key="data")
+        """Build the Data tab (input from Phase 3)"""
+        container = tk.Frame(data_tab, bg="#ffffff")
+        container.pack(fill="both", expand=True, padx=4, pady=4)
+
+        tk.Label(
+            container,
+            text="Phase 3 Output - Candidate Themes",
+            anchor="w",
+            bg="#ffffff",
+            font=("Arial", 10, "bold"),
+        ).pack(anchor="w", pady=(0, 6))
+
+        notebook = ttk.Notebook(container)
+        notebook.pack(fill="both", expand=True)
+
+        tab_titles = [
+            "PART 1: GENERAL",
+            "PART 2: YEAR-BASED", 
+            "PART 3: DEPARTMENT"
+        ]
+        
+        for i in range(3):
+            tab = tk.Frame(notebook, bg="#ffffff")
+            notebook.add(tab, text=tab_titles[i])
+            self.input_tabs[i] = tab
+            self._build_text_area(tab, i, is_input=True)
+
+    def _build_prompt_tab(self, parent: tk.Frame):
+        """Override to use Phase5PromptTab."""
+        prompt_panel = Phase5PromptTab(
+            parent,
+            self.prompt_config_path,
+            parent_frame=self,
+            expect_table=False
+        )
+        prompt_panel.pack(fill="both", expand=True)
 
     def _build_processed_tab(self, processed_tab: tk.Frame):
-        self.processed_tree = self._create_table(processed_tab, self.processed_columns, table_key="processed")
+        """Build the Processed Data tab (output of Phase 5)"""
+        container = tk.Frame(processed_tab, bg="#ffffff")
+        container.pack(fill="both", expand=True, padx=4, pady=4)
 
-    def _create_table(self, parent, columns, table_key: str):
-        table_frame = tk.Frame(parent, bg="#ffffff")
-        table_frame.pack(fill="both", expand=True)
+        tk.Label(
+            container,
+            text="Phase 5 Final Theme Definitions",
+            anchor="w",
+            bg="#ffffff",
+            font=("Arial", 10, "bold"),
+        ).pack(anchor="w", pady=(0, 6))
 
-        search_var = tk.StringVar()
+        self.processed_notebook = ttk.Notebook(container)
+        self.processed_notebook.pack(fill="both", expand=True)
 
-        search_frame = tk.Frame(table_frame, bg="#ffffff")
-        search_frame.pack(fill="x", pady=(0, 6))
+        tab_titles = [
+            "PART 1: DEFINITION",
+            "PART 2: DEFINITION", 
+            "PART 3: DEFINITION"
+        ]
+        
+        for i in range(3):
+            tab = tk.Frame(self.processed_notebook, bg="#ffffff")
+            self.processed_notebook.add(tab, text=tab_titles[i])
+            self.processed_tabs[i] = tab
+            self._build_text_area(tab, i, is_input=False)
 
-        tk.Label(search_frame, text="Search:", bg="#ffffff").pack(side="left")
-        search_entry = tk.Entry(search_frame, textvariable=search_var)
-        search_entry.pack(side="left", fill="x", expand=True, padx=(8, 0))
+    def _build_text_area(self, parent, index: int, is_input: bool):
+        text_frame = tk.Frame(parent, bg="#ffffff")
+        text_frame.pack(fill="both", expand=True)
 
-        tree = TableWidget(table_frame, columns=columns)
-        self._configure_tree_columns(tree, columns)
+        text_widget = tk.Text(
+            text_frame,
+            wrap="word",
+            state="disabled",
+            bg="#ffffff",
+            font=("Arial", 11),
+        )
+        text_widget.pack(side="left", fill="both", expand=True)
 
-        tree.tag_configure("oddrow", background="white")
-        tree.tag_configure("evenrow", background="#f0f0f0")
+        text_widget.tag_configure("h1", font=("Arial", 16, "bold"))
+        text_widget.tag_configure("h2", font=("Arial", 14, "bold"))
+        text_widget.tag_configure("h3", font=("Arial", 12, "bold"))
+        text_widget.tag_configure("bold", font=("Arial", 11, "bold"))
+        text_widget.tag_configure("italic", font=("Arial", 11, "italic"))
+        text_widget.tag_configure("code", font=("Courier New", 10), background="#f0f0f0")
+        text_widget.tag_configure("bullet", lmargin1=25, lmargin2=45)
 
-        scrollbar = ttk.Scrollbar(table_frame, orient="vertical", command=tree.yview)
-        tree.configure(yscrollcommand=scrollbar.set)
-
-        tree.pack(side="left", fill="both", expand=True)
+        scrollbar = ttk.Scrollbar(text_frame, orient="vertical", command=text_widget.yview)
         scrollbar.pack(side="right", fill="y")
+        text_widget.configure(yscrollcommand=scrollbar.set)
 
-        def _on_search(*_):
-            query = search_var.get().strip().lower()
-            if table_key == "data":
-                self._apply_search_filter(tree, self.data_rows, self.table_columns, query)
-            else:
-                self._apply_search_filter(tree, self.processed_rows, self.processed_columns, query)
-
-        search_var.trace_add("write", _on_search)
-        return tree
-
-    def _configure_tree_columns(self, tree: ttk.Treeview, columns: list[str]):
-        tree["columns"] = columns
-        for column in columns:
-            tree.heading(column, text=column)
-            tree.column(column, anchor="w", width=150, stretch=True)
-
-    # ------------------------------------------------------------------ #
-    # Data helpers
-    # ------------------------------------------------------------------ #
-    def _infer_columns(self):
-        if isinstance(self.data, pd.DataFrame) and list(self.data.columns):
-            return [str(col) for col in self.data.columns]
-        return ["Column 1", "Column 2", "Column 3"]
-
-    def _populate_data_table(self):
-        if self.data_tree is None or not isinstance(self.data, pd.DataFrame):
-            return
-
-        for row_id in self.data_tree.get_children():
-            self.data_tree.delete(row_id)
-
-        self.data_rows.clear()
-
-        if self.data.empty:
-            return
-
-        for index, row in self.data.iterrows():
-            values = [str(row.get(col, "")) for col in self.table_columns]
-            tag = "evenrow" if index % 2 == 0 else "oddrow"
-            self.data_tree.insert("", "end", values=values, tags=(tag,))
-            self.data_rows.append(values)
-
-    def _populate_processed_table(self, rows, columns=None):
-        if self.processed_tree is None:
-            return
-
-        target_columns = columns or self.table_columns
-        self.processed_columns = list(target_columns)
-        self._configure_tree_columns(self.processed_tree, self.processed_columns)
-
-        for row_id in self.processed_tree.get_children():
-            self.processed_tree.delete(row_id)
-
-        normalized_rows: list[list[str]] = []
-
-        for index, values in enumerate(rows):
-            if isinstance(values, dict):
-                row_values = [str(values.get(col, "")) for col in self.processed_columns]
-            else:
-                row_values = [str(value) for value in values]
-                if len(row_values) < len(self.processed_columns):
-                    row_values.extend([""] * (len(self.processed_columns) - len(row_values)))
-                elif len(row_values) > len(self.processed_columns):
-                    row_values = row_values[: len(self.processed_columns)]
-            tag = "evenrow" if index % 2 == 0 else "oddrow"
-            self.processed_tree.insert("", "end", values=row_values, tags=(tag,))
-            normalized_rows.append(row_values)
-
-        if normalized_rows:
-            if self.reset_button:
-                self.reset_button.config(state="normal")
-            self.processed_rows = normalized_rows
-            self._persist_processed_data(self.processed_columns, normalized_rows)
-            self._notify_phase_ready()
+        if is_input:
+            self.input_text_widgets[index] = text_widget
         else:
-            self.processed_rows = []
-            self._clear_processed_sheet()
-            self._notify_phase_reset()
+            self.processed_text_widgets[index] = text_widget
 
     # ------------------------------------------------------------------ #
-    # Persistence helpers
+    # Results handling
     # ------------------------------------------------------------------ #
-    def _persist_processed_data(self, columns: list[str], rows: list[list[str]]):
-        if not self.excel_path:
+    def update_part_result(self, text: str, part_index: int):
+        """Update and persist result for a specific part."""
+        self._set_processed_text(text, part_index)
+        self._persist_processed_text(text, part_index)
+        
+        if self.reset_button:
+            self.reset_button.config(state="normal")
+            
+        if self.processed_notebook and part_index < len(self.processed_tabs):
+             self.processed_notebook.select(self.processed_tabs[part_index])
+
+        self._notify_phase_ready()
+
+    def update_progress_label(self, text: str):
+        if self.progress_label:
+            self.progress_label.config(text=text)
+
+    def _notify_phase_ready(self):
+        if self.app:
+            if all(val and val.strip() for val in self.processed_text_values):
+                self.app.enable_phase_button("Phase 6- Writing Up")
+
+    # ------------------------------------------------------------------ #
+    # Rendering & Persistence
+    # ------------------------------------------------------------------ #
+    def _set_processed_text(self, text: str, part_index: int = 0):
+        if part_index < 0 or part_index >= 3:
+            return
+        self.processed_text_values[part_index] = text
+        self._render_markdown_text(text, part_index, is_input=False)
+
+    def _render_markdown_text(self, text: str, part_index: int, is_input: bool = False):
+        if part_index < 0 or part_index >= 3:
+            return
+            
+        widget = self.input_text_widgets[part_index] if is_input else self.processed_text_widgets[part_index]
+        if widget is None:
+            return
+
+        widget.configure(state="normal")
+        widget.delete("1.0", "end")
+
+        if not text.strip():
+            widget.insert("end", "No content available.\n")
+            widget.configure(state="disabled")
+            return
+
+        in_code_block = False
+        buffer_lines = text.splitlines()
+
+        for raw_line in buffer_lines:
+            line = raw_line.rstrip()
+            stripped = line.strip()
+
+            if stripped.startswith("```"):
+                in_code_block = not in_code_block
+                if not in_code_block:
+                    widget.insert("end", "\n")
+                continue
+
+            if in_code_block:
+                widget.insert("end", raw_line + "\n", ("code",))
+                continue
+
+            if stripped.startswith("### "):
+                widget.insert("end", stripped[4:] + "\n", ("h3",))
+            elif stripped.startswith("## "):
+                widget.insert("end", stripped[3:] + "\n", ("h2",))
+            elif stripped.startswith("# "):
+                widget.insert("end", stripped[2:] + "\n", ("h1",))
+            elif re.match(r"^(\d+)\.\s+", stripped):
+                content = re.sub(r"^\d+\.\s+", "", stripped)
+                widget.insert("end", "• ", ("bullet",))
+                self._insert_inline_segments(content, widget)
+                widget.insert("end", "\n")
+            elif stripped.startswith(("- ", "* ")):
+                content = stripped[2:].strip()
+                widget.insert("end", "• ", ("bullet",))
+                self._insert_inline_segments(content, widget)
+                widget.insert("end", "\n")
+            elif not stripped:
+                widget.insert("end", "\n")
+            else:
+                self._insert_inline_segments(line, widget)
+                widget.insert("end", "\n")
+
+        widget.configure(state="disabled")
+
+    def _insert_inline_segments(self, text: str, widget: tk.Text):
+        pattern = re.compile(r"(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_)")
+        parts = pattern.split(text)
+
+        for part in parts:
+            if part is None or part == "":
+                continue
+            
+            if part.startswith("`") and part.endswith("`"):
+                widget.insert("end", part[1:-1], ("code",))
+            elif (part.startswith("**") and part.endswith("**")) or (part.startswith("__") and part.endswith("__")):
+                widget.insert("end", part[2:-2], ("bold",))
+            elif (part.startswith("*") and part.endswith("*")) or (part.startswith("_") and part.endswith("_")):
+                widget.insert("end", part[1:-1], ("italic",))
+            else:
+                widget.insert("end", part)
+
+    def _persist_processed_text(self, text: str, part_index: int = 0):
+        if not self.excel_path or part_index < 0 or part_index >= 3:
             return
 
         excel_path = Path(self.excel_path)
-        sheet_name = self.sheet_name
+        sheet_name = self.output_sheet_names[part_index]
 
         try:
             if excel_path.exists():
                 workbook = load_workbook(excel_path)
-                is_new_workbook = False
             else:
                 workbook = Workbook()
-                is_new_workbook = True
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             messagebox.showerror("Excel", f"Unable to open Excel file:\n{exc}")
             return
 
@@ -225,25 +450,23 @@ class Phase5DefiningAndNamingThemesFrame(BaseStepPage):
             worksheet = workbook[sheet_name]
             worksheet.delete_rows(1, worksheet.max_row)
         else:
-            if is_new_workbook and len(workbook.sheetnames) == 1 and workbook.active:
+            if len(workbook.sheetnames) == 1 and workbook.active:
                 worksheet = workbook.active
                 worksheet.title = sheet_name
                 worksheet.delete_rows(1, worksheet.max_row)
             else:
                 worksheet = workbook.create_sheet(title=sheet_name)
 
-        worksheet.append([str(col) for col in columns])
-        for row in rows:
-            worksheet.append([str(value) for value in row])
+        worksheet.cell(row=1, column=1, value=text)
 
         try:
             workbook.save(excel_path)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             messagebox.showerror("Excel", f"Unable to save processed data:\n{exc}")
         finally:
             workbook.close()
 
-    def _clear_processed_sheet(self):
+    def _load_existing_processed_sheets(self):
         if not self.excel_path:
             return
 
@@ -253,162 +476,84 @@ class Phase5DefiningAndNamingThemesFrame(BaseStepPage):
 
         try:
             workbook = load_workbook(excel_path)
-        except Exception:  # noqa: BLE001
+        except Exception: 
             return
 
-        sheet_name = self.sheet_name
-        if sheet_name in workbook.sheetnames:
-            worksheet = workbook[sheet_name]
-            worksheet.delete_rows(1, worksheet.max_row)
-            try:
-                workbook.save(excel_path)
-            except Exception:  # noqa: BLE001
-                pass
+        has_data = False
+        for i, sheet_name in enumerate(self.output_sheet_names):
+            if sheet_name in workbook.sheetnames:
+                worksheet = workbook[sheet_name]
+                val = worksheet.cell(row=1, column=1).value
+                if isinstance(val, str) and val.strip():
+                    self._set_processed_text(val, i)
+                    has_data = True
+        
         workbook.close()
 
-    def _load_existing_processed_sheet(self):
-        if not self.excel_path:
-            return
-
-        excel_path = Path(self.excel_path)
-        if not excel_path.exists():
-            return
-
-        try:
-            workbook = load_workbook(excel_path)
-        except Exception:  # noqa: BLE001
-            return
-
-        sheet_name = self.sheet_name
-        if sheet_name not in workbook.sheetnames:
-            workbook.close()
-            return
-
-        worksheet = workbook[sheet_name]
-        rows = list(worksheet.iter_rows(values_only=True))
-        workbook.close()
-
-        if not rows:
-            return
-
-        header = rows[0]
-        columns = [str(col) for col in header if col is not None]
-        if not columns:
-            return
-
-        data_rows: list[list[str]] = []
-        for row in rows[1:]:
-            if row is None:
-                continue
-            row_values = []
-            for i in range(len(columns)):
-                value = row[i] if i < len(row) else ""
-                row_values.append("" if value is None else str(value))
-            if any(cell for cell in row_values):
-                data_rows.append(row_values)
-
-        if data_rows:
-            self._populate_processed_table(data_rows, columns)
-
-    def _notify_phase_ready(self):
-        if self.app:
-            self.app.enable_phase_button("Phase 6- Writing Up")
-
-    def _notify_phase_reset(self):
-        if self.app and hasattr(self.app, "disable_phase_button"):
-            self.app.disable_phase_button("Phase 6- Writing Up")
-
-    # ------------------------------------------------------------------ #
-    # Search helpers
-    # ------------------------------------------------------------------ #
-    def _apply_search_filter(self, tree: ttk.Treeview, rows: list[list[str]], columns: list[str], query: str):
-        for row_id in tree.get_children():
-            tree.delete(row_id)
-
-        if not rows:
-            return
-
-        for index, row in enumerate(rows):
-            if query:
-                haystack = " ".join(row).lower()
-                if query not in haystack:
-                    continue
-            tag = "evenrow" if index % 2 == 0 else "oddrow"
-            tree.insert("", "end", values=row, tags=(tag,))
+        if has_data:
+            if self.reset_button:
+                self.reset_button.config(state="normal")
+            self._notify_phase_ready()
 
     def _reset_processed_data(self):
-        if self.processed_tree is None:
-            return
-
-        for row_id in self.processed_tree.get_children():
-            self.processed_tree.delete(row_id)
-        self.processed_rows.clear()
-
+        for i in range(3):
+            self._set_processed_text("", i)
+            
         if self.reset_button:
             self.reset_button.config(state="disabled")
+        if self.progress_label:
+            self.progress_label.config(text="")
+            
+        self._clear_processed_sheets()
         self._clear_all_downstream_sheets()
         self._reset_downstream_ui()
         self._disable_downstream_buttons()
 
-    def _clear_all_downstream_sheets(self):
-        """Clear all downstream sheets when phase 5 is reset"""
-        if not self.excel_path:
-            return
-
+    def _clear_processed_sheets(self):
+        if not self.excel_path: return
         excel_path = Path(self.excel_path)
-        if not excel_path.exists():
-            return
-
+        if not excel_path.exists(): return
+        
         try:
             workbook = load_workbook(excel_path)
-        except Exception:  # noqa: BLE001
-            return
+            for sheet in self.output_sheet_names:
+                if sheet in workbook.sheetnames:
+                    ws = workbook[sheet]
+                    ws.delete_rows(1, ws.max_row)
+            workbook.save(excel_path)
+            workbook.close()
+        except Exception: pass
 
+    def _clear_all_downstream_sheets(self):
+        if not self.excel_path: return
+        excel_path = Path(self.excel_path)
+        if not excel_path.exists(): return
+        
         sheets_to_clear = [
-            "step_6_phase_5_defining_and_naming_themes",
             "step_7_phase_6_writing_up",
         ]
-
-        for sheet_name in sheets_to_clear:
-            if sheet_name in workbook.sheetnames:
-                worksheet = workbook[sheet_name]
-                worksheet.delete_rows(1, worksheet.max_row)
-
+        
         try:
+            workbook = load_workbook(excel_path)
+            for sheet in sheets_to_clear:
+                if sheet in workbook.sheetnames:
+                    ws = workbook[sheet]
+                    ws.delete_rows(1, ws.max_row)
             workbook.save(excel_path)
-        except Exception:  # noqa: BLE001
-            pass
-        workbook.close()
+            workbook.close()
+        except Exception: pass
 
     def _reset_downstream_ui(self):
-        """Reset all downstream phase UIs if they exist in the app's page_panels"""
-        if not self.app:
-            return
-        
-        phase_pages = [
-            "Phase 6- Writing Up",
-        ]
-        
+        if not self.app: return
+        phase_pages = ["Phase 6- Writing Up"]
         for phase_name in phase_pages:
             phase_page = self.app.page_panels.get(phase_name)
             if phase_page and hasattr(phase_page, "_reset_processed_data"):
                 phase_page._reset_processed_data()
 
     def _disable_downstream_buttons(self):
-        """Disable all downstream phase buttons"""
-        if not self.app:
-            return
-        
-        buttons_to_disable = [
-            "Phase 6- Writing Up",
-        ]
-        
+        if not self.app: return
+        buttons_to_disable = ["Phase 6- Writing Up"]
         for button_name in buttons_to_disable:
             if hasattr(self.app, "disable_phase_button"):
                 self.app.disable_phase_button(button_name)
-
-
-
-
-
-
