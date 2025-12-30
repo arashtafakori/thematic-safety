@@ -14,7 +14,11 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
     def __init__(self, parent, *, app=None, excel_path: str | None = None):
         self.app = app
         self.excel_path = excel_path
-        self.sheet_name = "step_4_phase_3_generating_themes"
+        self.sheet_names = [
+            "step_4_phase_3_generating_theme_part_1",
+            "step_4_phase_3_generating_theme_part_2", 
+            "step_4_phase_3_generating_theme_part_3"
+        ]
         self.source_sheet_name = "step_3_phase_2_coding_coding_table"
 
         self.data = self._load_source_data()
@@ -24,8 +28,10 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
         self.response_format = "step_4_themes"
 
         self.data_tree: ttk.Treeview | None = None
-        self.processed_text_widget: tk.Text | None = None
-        self.processed_text_value = ""
+        self.processed_text_widgets: list[tk.Text | None] = [None, None, None]
+        self.processed_text_values = ["", "", ""]
+        self.processed_tabs: list[tk.Frame | None] = [None, None, None]
+        self.processed_notebook: ttk.Notebook | None = None
 
         super().__init__(
             parent,
@@ -37,7 +43,7 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
         )
 
         self._populate_data_table()
-        self._load_existing_processed_sheet()
+        self._load_existing_processed_sheets()
 
     # ------------------------------------------------------------------ #
     # Data loading helpers
@@ -96,21 +102,39 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
         self.data_tree = self._create_table(data_tab, self.table_columns, table_key="data")
 
     def _build_processed_tab(self, processed_tab: tk.Frame):
-        self._build_processed_text_area(processed_tab)
+        self._build_processed_tab_notebook(processed_tab)
 
-    def _build_processed_text_area(self, parent):
+    def _build_processed_tab_notebook(self, parent):
         container = tk.Frame(parent, bg="#ffffff")
         container.pack(fill="both", expand=True, padx=4, pady=4)
 
         tk.Label(
             container,
-            text="Processed Result (Markdown preview)",
+            text="Processed Results - Three Part Theming Analysis",
             anchor="w",
             bg="#ffffff",
             font=("Arial", 10, "bold"),
         ).pack(anchor="w", pady=(0, 6))
 
-        text_frame = tk.Frame(container, bg="#ffffff")
+        # Create notebook for 3 parts
+        self.processed_notebook = ttk.Notebook(container)
+        self.processed_notebook.pack(fill="both", expand=True)
+
+        # Create tabs for each part
+        tab_titles = [
+            "PART 1: GENERAL THEMING (ALL CODES)",
+            "PART 2: YEAR-BASED THEMING", 
+            "PART 3: YEAR-AND-DEPARTMENT THEMING"
+        ]
+        
+        for i in range(3):
+            tab = tk.Frame(self.processed_notebook, bg="#ffffff")
+            self.processed_notebook.add(tab, text=tab_titles[i])
+            self.processed_tabs[i] = tab
+            self._build_processed_text_area(tab, i)
+
+    def _build_processed_text_area(self, parent, part_index: int):
+        text_frame = tk.Frame(parent, bg="#ffffff")
         text_frame.pack(fill="both", expand=True)
 
         text_widget = tk.Text(
@@ -134,7 +158,7 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
         scrollbar.pack(side="right", fill="y")
         text_widget.configure(yscrollcommand=scrollbar.set)
 
-        self.processed_text_widget = text_widget
+        self.processed_text_widgets[part_index] = text_widget
 
     def _create_table(self, parent, columns, table_key: str):
         table_frame = tk.Frame(parent, bg="#ffffff")
@@ -200,28 +224,72 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
             self.data_tree.insert("", "end", values=values, tags=(tag,))
             self.data_rows.append(values)
 
-    def _set_processed_text(self, text: str):
-        self.processed_text_value = text
-        if self.processed_text_widget is None:
+    def _set_processed_text(self, text: str, part_index: int = 0):
+        if part_index < 0 or part_index >= 3:
             return
-        self._render_markdown_text(text)
+        self.processed_text_values[part_index] = text
+        if self.processed_text_widgets[part_index] is None:
+            return
+        self._render_markdown_text(text, part_index)
 
     def _handle_text_result(self, text: str):
         if self.reset_button:
             self.reset_button.config(state="normal")
-        self._set_processed_text(text)
-        self._persist_processed_text(text)
+        
+        # Parse the text into three parts based on the section headers
+        parts = self._parse_three_parts(text)
+        
+        for i in range(3):
+            self._set_processed_text(parts[i], i)
+            self._persist_processed_text(parts[i], i)
+        
         self._notify_phase_ready()
+    
+    def _parse_three_parts(self, text: str) -> list[str]:
+        """Parse the full text into three parts based on section headers."""
+        parts = ["", "", ""]
+        
+        # Look for the three part headers
+        lines = text.split('\n')
+        current_part = -1
+        
+        for line in lines:
+            # Check for part headers
+            if "=== PART 1: GENERAL THEMING (ALL CODES) ===" in line:
+                current_part = 0
+                continue
+            elif "=== PART 2: YEAR-BASED THEMING ===" in line:
+                current_part = 1
+                continue
+            elif "=== PART 3: YEAR-AND-DEPARTMENT THEMING ===" in line:
+                current_part = 2
+                continue
+            
+            # Add line to current part if we're in a part
+            if current_part >= 0:
+                if parts[current_part]:
+                    parts[current_part] += '\n'
+                parts[current_part] += line
+        
+        # If no headers found, split text into three roughly equal parts
+        if current_part == -1:
+            lines_per_part = len(lines) // 3
+            for i in range(3):
+                start = i * lines_per_part
+                end = (i + 1) * lines_per_part if i < 2 else len(lines)
+                parts[i] = '\n'.join(lines[start:end])
+        
+        return parts
 
     # ------------------------------------------------------------------ #
     # Persistence helpers
     # ------------------------------------------------------------------ #
-    def _persist_processed_text(self, text: str):
-        if not self.excel_path:
+    def _persist_processed_text(self, text: str, part_index: int = 0):
+        if not self.excel_path or part_index < 0 or part_index >= 3:
             return
 
         excel_path = Path(self.excel_path)
-        sheet_name = self.sheet_name
+        sheet_name = self.sheet_names[part_index]
 
         try:
             if excel_path.exists():
@@ -252,7 +320,7 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
         finally:
             workbook.close()
 
-    def _clear_processed_sheet(self):
+    def _clear_processed_sheets(self):
         if not self.excel_path:
             return
 
@@ -265,17 +333,18 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
         except Exception:  # noqa: BLE001
             return
 
-        sheet_name = self.sheet_name
-        if sheet_name in workbook.sheetnames:
-            worksheet = workbook[sheet_name]
-            worksheet.delete_rows(1, worksheet.max_row)
-            try:
-                workbook.save(excel_path)
-            except Exception:  # noqa: BLE001
-                pass
+        for sheet_name in self.sheet_names:
+            if sheet_name in workbook.sheetnames:
+                worksheet = workbook[sheet_name]
+                worksheet.delete_rows(1, worksheet.max_row)
+        
+        try:
+            workbook.save(excel_path)
+        except Exception:  # noqa: BLE001
+            pass
         workbook.close()
 
-    def _load_existing_processed_sheet(self):
+    def _load_existing_processed_sheets(self):
         if not self.excel_path:
             return
 
@@ -288,17 +357,19 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
         except Exception:  # noqa: BLE001
             return
 
-        sheet_name = self.sheet_name
-        if sheet_name not in workbook.sheetnames:
-            workbook.close()
-            return
-
-        worksheet = workbook[sheet_name]
-        existing_value = worksheet.cell(row=1, column=1).value
+        has_data = False
+        for i in range(3):
+            sheet_name = self.sheet_names[i]
+            if sheet_name in workbook.sheetnames:
+                worksheet = workbook[sheet_name]
+                existing_value = worksheet.cell(row=1, column=1).value
+                if isinstance(existing_value, str) and existing_value.strip():
+                    self._set_processed_text(existing_value, i)
+                    has_data = True
+        
         workbook.close()
 
-        if isinstance(existing_value, str) and existing_value.strip():
-            self._set_processed_text(existing_value)
+        if has_data:
             if self.reset_button:
                 self.reset_button.config(state="normal")
             self._notify_phase_ready()
@@ -329,8 +400,10 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
             tag = "evenrow" if index % 2 == 0 else "oddrow"
             tree.insert("", "end", values=row, tags=(tag,))
 
-    def _render_markdown_text(self, text: str):
-        widget = self.processed_text_widget
+    def _render_markdown_text(self, text: str, part_index: int = 0):
+        if part_index < 0 or part_index >= 3:
+            return
+        widget = self.processed_text_widgets[part_index]
         if widget is None:
             return
 
@@ -368,23 +441,25 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
             elif re.match(r"^(\d+)\.\s+", stripped):
                 content = re.sub(r"^\d+\.\s+", "", stripped)
                 widget.insert("end", f"• ", ("bullet",))
-                self._insert_inline_segments(content, base_tags=("bullet",))
+                self._insert_inline_segments(content, base_tags=("bullet",), part_index=part_index)
                 widget.insert("end", "\n")
             elif stripped.startswith(("- ", "* ")):
                 content = stripped[2:].strip()
                 widget.insert("end", "• ", ("bullet",))
-                self._insert_inline_segments(content, base_tags=("bullet",))
+                self._insert_inline_segments(content, base_tags=("bullet",), part_index=part_index)
                 widget.insert("end", "\n")
             elif not stripped:
                 widget.insert("end", "\n")
             else:
-                self._insert_inline_segments(line)
+                self._insert_inline_segments(line, part_index=part_index)
                 widget.insert("end", "\n")
 
         widget.configure(state="disabled")
 
-    def _insert_inline_segments(self, text: str, base_tags: tuple[str, ...] | None = None):
-        widget = self.processed_text_widget
+    def _insert_inline_segments(self, text: str, base_tags: tuple[str, ...] | None = None, part_index: int = 0):
+        if part_index < 0 or part_index >= 3:
+            return
+        widget = self.processed_text_widgets[part_index]
         if widget is None:
             return
 
@@ -406,10 +481,12 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
                 widget.insert("end", part, tuple(tags))
 
     def _reset_processed_data(self):
-        self._set_processed_text("")
+        for i in range(3):
+            self._set_processed_text("", i)
 
         if self.reset_button:
             self.reset_button.config(state="disabled")
+        self._clear_processed_sheets()
         self._clear_all_downstream_sheets()
         self._reset_downstream_ui()
         self._disable_downstream_buttons()
@@ -429,8 +506,12 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
             return
 
         sheets_to_clear = [
-            "step_4_phase_3_generating_themes",
-            "step_5_phase_4_reviewing_themes",
+            "step_4_phase_3_generating_theme_part_1",
+            "step_4_phase_3_generating_theme_part_2",
+            "step_4_phase_3_generating_theme_part_3",
+            "step_5_phase_4_reviewing_themes_part_1",
+            "step_5_phase_4_reviewing_themes_part_2",
+            "step_5_phase_4_reviewing_themes_part_3",
             "step_6_phase_5_defining_and_naming_themes",
             "step_7_phase_6_writing_up",
         ]

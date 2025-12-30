@@ -246,6 +246,55 @@ class ThematicApp:
                 if not df.empty:
                     self.enable_phase_button("Phase 2- Coding")
 
+            # Check for 'step_3_phase_2_coding'
+            if 'step_3_phase_2_coding' in sheet_names:
+                df = pd.read_excel(self.excel_file_path, sheet_name='step_3_phase_2_coding')
+                if not df.empty:
+                    self.enable_phase_button("Phase 3- Generating Themes")
+
+            # Check for 'step_4_phase_3_generating_themes'
+            if 'step_4_phase_3_generating_themes' in sheet_names:
+                df = pd.read_excel(self.excel_file_path, sheet_name='step_4_phase_3_generating_themes')
+                if not df.empty:
+                    self.enable_phase_button("Phase 4- Reviewing Themes")
+
+            # Check for Phase 4 review sheets (all three parts must exist and have data)
+            phase_4_sheets = [
+                'step_5_phase_4_reviewing_themes_part_1',
+                'step_5_phase_4_reviewing_themes_part_2',
+                'step_5_phase_4_reviewing_themes_part_3'
+            ]
+            
+            all_phase_4_sheets_exist = all(sheet in sheet_names for sheet in phase_4_sheets)
+            all_phase_4_sheets_have_data = True
+            
+            if all_phase_4_sheets_exist:
+                for sheet in phase_4_sheets:
+                    df = pd.read_excel(self.excel_file_path, sheet_name=sheet)
+                    if df.empty:
+                        all_phase_4_sheets_have_data = False
+                        break
+                
+                if all_phase_4_sheets_have_data:
+                    # Check if all themes passed (all verdicts are "Pass")
+                    all_themes_passed = True
+                    for sheet in phase_4_sheets:
+                        df = pd.read_excel(self.excel_file_path, sheet_name=sheet)
+                        if 'Verdict' in df.columns:
+                            for verdict in df['Verdict']:
+                                if isinstance(verdict, str) and 'pass' not in verdict.lower():
+                                    all_themes_passed = False
+                                    break
+                        if not all_themes_passed:
+                            break
+                    
+                    if all_themes_passed:
+                        self.enable_phase_button("Phase 5- Defining and Naming Themes")
+                    else:
+                        # Phase 4 completed but some themes failed
+                        self.enable_phase_button("Phase 4- Reviewing Themes")
+                        self.disable_phase_button("Phase 5- Defining and Naming Themes")
+
         except Exception as e:
             messagebox.showerror("Error", f"Failed to read Excel sheets:\n{str(e)}")
             self.disable_all_phase_buttons()

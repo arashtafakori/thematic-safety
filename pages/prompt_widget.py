@@ -1002,6 +1002,18 @@ class BatchPromptTab(PromptTab):
     def __init__(self, parent, config_path: Path, parent_frame=None, batch_size: int = 20, **kwargs):
         super().__init__(parent, config_path, parent_frame=parent_frame, **kwargs)
         self.batch_size = batch_size
+    
+    def _cancel_current_request(self):
+        """Override to clear progress label when batch request is cancelled."""
+        super()._cancel_current_request()
+        # Clear progress label
+        self.after(0, lambda: self._update_parent_progress("", ""))
+    
+    def _handle_error(self, message: str, request_id: int):
+        """Override to clear progress label when batch request errors."""
+        super()._handle_error(message, request_id)
+        # Clear progress label
+        self.after(0, lambda: self._update_parent_progress("", ""))
 
     def _on_reset_and_run(self):
         """
@@ -1074,13 +1086,15 @@ class BatchPromptTab(PromptTab):
             self.after(0, lambda: self._handle_error(f"Failed to create service: {e}", request_id))
             return
 
+        # Update progress to show 0 of total before starting
+        self.after(0, lambda t=num_batches: self._update_parent_progress(0, t))
+        
         for i in range(num_batches):
             if request_id in self._cancelled_requests:
                 break
             
-            # Update progress UI
+            # Update progress UI - current batch number (starting from 1)
             batch_num = i + 1
-            self.after(0, lambda b=batch_num, t=num_batches: self._update_parent_progress(b, t))
             
             start_idx = i * self.batch_size
             end_idx = min((i + 1) * self.batch_size, total_rows)
@@ -1108,6 +1122,9 @@ class BatchPromptTab(PromptTab):
                     # Send result to parent to append
                     self.after(0, lambda t=text: self._append_result_to_parent(t))
                     
+                    # Update progress after batch completes
+                    self.after(0, lambda b=batch_num, t=num_batches: self._update_parent_progress(b, t))
+                    
                     # Break retry loop on success
                     break 
                 except Exception as e:
@@ -1120,7 +1137,10 @@ class BatchPromptTab(PromptTab):
 
     def _update_parent_progress(self, current, total):
         if hasattr(self.parent_frame, "update_progress_label"):
-            self.parent_frame.update_progress_label(f"{current} of {total}")
+            if current == "" and total == "":
+                self.parent_frame.update_progress_label("")
+            else:
+                self.parent_frame.update_progress_label(f"{current} of {total}")
 
     def _append_result_to_parent(self, text):
         if hasattr(self.parent_frame, "append_batch_result"):
@@ -1133,4 +1153,6 @@ class BatchPromptTab(PromptTab):
         self._set_run_button_mode("idle")
         self._request_thread = None
         self._reset_timer()
+        # Clear progress label when batch processing completes
+        self.after(0, lambda: self._update_parent_progress("", ""))
         self._log("Batch processing completed.")

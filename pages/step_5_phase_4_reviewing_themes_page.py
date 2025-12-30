@@ -13,17 +13,25 @@ class Phase4ReviewingThemesFrame(BaseStepPage):
     def __init__(self, parent, *, app=None, excel_path: str | None = None):
         self.app = app
         self.excel_path = excel_path
-        self.sheet_name = "step_5_phase_4_reviewing_themes"
-        self.source_sheet_name = "step_1_standard_raw_data"
+        self.sheet_names = [
+            "step_5_phase_4_reviewing_themes_part_1",
+            "step_5_phase_4_reviewing_themes_part_2", 
+            "step_5_phase_4_reviewing_themes_part_3"
+        ]
+        self.source_sheet_name = "step_4_phase_3_generating_themes"  # Get themes from Phase 3
 
         self.data = self._load_source_data()
         self.table_columns = self._infer_columns()
         self.processed_columns = list(self.table_columns)
         self.data_rows: list[list[str]] = []
         self.processed_rows: list[list[str]] = []
+        
+        # For tabbed processed data view
+        self.processed_tabs = {}
+        self.processed_trees = {}
+        self.processed_notebook = None
 
         self.data_tree: ttk.Treeview | None = None
-        self.processed_tree: ttk.Treeview | None = None
 
         super().__init__(
             parent,
@@ -35,13 +43,13 @@ class Phase4ReviewingThemesFrame(BaseStepPage):
         )
 
         self._populate_data_table()
-        self._load_existing_processed_sheet()
+        self._load_existing_processed_sheets()
 
     # ------------------------------------------------------------------ #
     # Data loading helpers
     # ------------------------------------------------------------------ #
     def _load_source_data(self) -> pd.DataFrame:
-        default_columns = ["Column 1", "Column 2", "Column 3"]
+        default_columns = ["Theme Name", "Codes", "Quotes", "Description"]
 
         if not self.excel_path:
             return pd.DataFrame(columns=default_columns)
@@ -71,7 +79,7 @@ class Phase4ReviewingThemesFrame(BaseStepPage):
         if not columns:
             return pd.DataFrame(columns=default_columns)
 
-        data_rows = []
+        data_rows: list[list[str]] = []
         for row in rows[1:]:
             if row is None:
                 continue
@@ -94,7 +102,19 @@ class Phase4ReviewingThemesFrame(BaseStepPage):
         self.data_tree = self._create_table(data_tab, self.table_columns, table_key="data")
 
     def _build_processed_tab(self, processed_tab: tk.Frame):
-        self.processed_tree = self._create_table(processed_tab, self.processed_columns, table_key="processed")
+        # Create a notebook for the three parts
+        self.processed_notebook = ttk.Notebook(processed_tab)
+        self.processed_notebook.pack(fill="both", expand=True)
+        
+        # Create three tabs for the three parts
+        for i, sheet_name in enumerate(self.sheet_names):
+            tab = tk.Frame(self.processed_notebook, bg="#ffffff")
+            self.processed_notebook.add(tab, text=f"Part {i+1}")
+            self.processed_tabs[sheet_name] = tab
+            
+            # Create table for this part
+            tree = self._create_table(tab, ["Theme Name", "Review Result", "Verdict", "Status"], table_key=f"processed_part_{i+1}")
+            self.processed_trees[sheet_name] = tree
 
     def _create_table(self, parent, columns, table_key: str):
         table_frame = tk.Frame(parent, bg="#ffffff")
@@ -126,7 +146,13 @@ class Phase4ReviewingThemesFrame(BaseStepPage):
             if table_key == "data":
                 self._apply_search_filter(tree, self.data_rows, self.table_columns, query)
             else:
-                self._apply_search_filter(tree, self.processed_rows, self.processed_columns, query)
+                # For processed tabs, we need to find which part we're searching
+                for sheet_name, tree_obj in self.processed_trees.items():
+                    if tree_obj == tree:
+                        # Get rows for this sheet
+                        rows = self._get_processed_rows_for_sheet(sheet_name)
+                        self._apply_search_filter(tree, rows, columns, query)
+                        break
 
         search_var.trace_add("write", _on_search)
         return tree
@@ -143,7 +169,7 @@ class Phase4ReviewingThemesFrame(BaseStepPage):
     def _infer_columns(self):
         if isinstance(self.data, pd.DataFrame) and list(self.data.columns):
             return [str(col) for col in self.data.columns]
-        return ["Column 1", "Column 2", "Column 3"]
+        return ["Theme Name", "Codes", "Quotes", "Description"]
 
     def _populate_data_table(self):
         if self.data_tree is None or not isinstance(self.data, pd.DataFrame):
@@ -163,53 +189,51 @@ class Phase4ReviewingThemesFrame(BaseStepPage):
             self.data_tree.insert("", "end", values=values, tags=(tag,))
             self.data_rows.append(values)
 
-    def _populate_processed_table(self, rows, columns=None):
-        if self.processed_tree is None:
+    def _populate_processed_table(self, rows, columns=None, sheet_name=None):
+        if not sheet_name or sheet_name not in self.processed_trees:
             return
 
-        target_columns = columns or self.table_columns
-        self.processed_columns = list(target_columns)
-        self._configure_tree_columns(self.processed_tree, self.processed_columns)
+        tree = self.processed_trees[sheet_name]
+        target_columns = columns or ["Theme Name", "Review Result", "Verdict", "Status"]
+        
+        # Update tree columns
+        tree["columns"] = target_columns
+        for column in target_columns:
+            tree.heading(column, text=column)
+            tree.column(column, anchor="w", width=150, stretch=True)
 
-        for row_id in self.processed_tree.get_children():
-            self.processed_tree.delete(row_id)
+        # Clear existing rows
+        for row_id in tree.get_children():
+            tree.delete(row_id)
 
-        normalized_rows: list[list[str]] = []
-
+        # Add new rows
         for index, values in enumerate(rows):
             if isinstance(values, dict):
-                row_values = [str(values.get(col, "")) for col in self.processed_columns]
+                row_values = [str(values.get(col, "")) for col in target_columns]
             else:
                 row_values = [str(value) for value in values]
-                if len(row_values) < len(self.processed_columns):
-                    row_values.extend([""] * (len(self.processed_columns) - len(row_values)))
-                elif len(row_values) > len(self.processed_columns):
-                    row_values = row_values[: len(self.processed_columns)]
+                if len(row_values) < len(target_columns):
+                    row_values.extend([""] * (len(target_columns) - len(row_values)))
+                elif len(row_values) > len(target_columns):
+                    row_values = row_values[:len(target_columns)]
+            
             tag = "evenrow" if index % 2 == 0 else "oddrow"
-            self.processed_tree.insert("", "end", values=row_values, tags=(tag,))
-            normalized_rows.append(row_values)
+            tree.insert("", "end", values=row_values, tags=(tag,))
 
-        if normalized_rows:
-            if self.reset_button:
-                self.reset_button.config(state="normal")
-            self.processed_rows = normalized_rows
-            self._persist_processed_data(self.processed_columns, normalized_rows)
-            self._notify_phase_ready()
-        else:
-            self.processed_rows = []
-            self._clear_processed_sheet()
-            self._notify_phase_reset()
+    def _get_processed_rows_for_sheet(self, sheet_name):
+        # This would load rows from the specific sheet
+        # For now, return empty list
+        return []
 
     # ------------------------------------------------------------------ #
     # Persistence helpers
     # ------------------------------------------------------------------ #
-    def _persist_processed_data(self, columns: list[str], rows: list[list[str]]):
+    def _persist_processed_data(self, columns: list[str], rows: list[list[str]], sheet_name: str):
         if not self.excel_path:
             return
 
         excel_path = Path(self.excel_path)
-        sheet_name = self.sheet_name
-
+        
         try:
             if excel_path.exists():
                 workbook = load_workbook(excel_path)
@@ -243,7 +267,7 @@ class Phase4ReviewingThemesFrame(BaseStepPage):
         finally:
             workbook.close()
 
-    def _clear_processed_sheet(self):
+    def _clear_processed_sheets(self):
         if not self.excel_path:
             return
 
@@ -256,17 +280,18 @@ class Phase4ReviewingThemesFrame(BaseStepPage):
         except Exception:  # noqa: BLE001
             return
 
-        sheet_name = self.sheet_name
-        if sheet_name in workbook.sheetnames:
-            worksheet = workbook[sheet_name]
-            worksheet.delete_rows(1, worksheet.max_row)
-            try:
-                workbook.save(excel_path)
-            except Exception:  # noqa: BLE001
-                pass
+        for sheet_name in self.sheet_names:
+            if sheet_name in workbook.sheetnames:
+                worksheet = workbook[sheet_name]
+                worksheet.delete_rows(1, worksheet.max_row)
+
+        try:
+            workbook.save(excel_path)
+        except Exception:  # noqa: BLE001
+            pass
         workbook.close()
 
-    def _load_existing_processed_sheet(self):
+    def _load_existing_processed_sheets(self):
         if not self.excel_path:
             return
 
@@ -279,40 +304,72 @@ class Phase4ReviewingThemesFrame(BaseStepPage):
         except Exception:  # noqa: BLE001
             return
 
-        sheet_name = self.sheet_name
-        if sheet_name not in workbook.sheetnames:
-            workbook.close()
-            return
-
-        worksheet = workbook[sheet_name]
-        rows = list(worksheet.iter_rows(values_only=True))
-        workbook.close()
-
-        if not rows:
-            return
-
-        header = rows[0]
-        columns = [str(col) for col in header if col is not None]
-        if not columns:
-            return
-
-        data_rows: list[list[str]] = []
-        for row in rows[1:]:
-            if row is None:
+        for sheet_name in self.sheet_names:
+            if sheet_name not in workbook.sheetnames:
                 continue
-            row_values = []
-            for i in range(len(columns)):
-                value = row[i] if i < len(row) else ""
-                row_values.append("" if value is None else str(value))
-            if any(cell for cell in row_values):
-                data_rows.append(row_values)
 
-        if data_rows:
-            self._populate_processed_table(data_rows, columns)
+            worksheet = workbook[sheet_name]
+            rows = list(worksheet.iter_rows(values_only=True))
+            
+            if not rows:
+                continue
+
+            header = rows[0]
+            columns = [str(col) for col in header if col is not None]
+            if not columns:
+                continue
+
+            data_rows: list[list[str]] = []
+            for row in rows[1:]:
+                if row is None:
+                    continue
+                row_values = []
+                for i in range(len(columns)):
+                    value = row[i] if i < len(row) else ""
+                    row_values.append("" if value is None else str(value))
+                if any(cell for cell in row_values):
+                    data_rows.append(row_values)
+
+            if data_rows:
+                self._populate_processed_table(data_rows, columns, sheet_name)
+                
+                # Check if all themes passed
+                self._check_review_success(data_rows)
+
+        workbook.close()
+
+    def _check_review_success(self, data_rows):
+        """Check if all themes passed the review"""
+        if not data_rows:
+            return False
+            
+        all_passed = True
+        for row in data_rows:
+            if len(row) >= 3:  # Check Verdict column (index 2)
+                verdict = str(row[2]).strip().lower()
+                if "pass" not in verdict:
+                    all_passed = False
+                    break
+        
+        if all_passed:
+            self._notify_phase_ready()
+        else:
+            self._notify_phase_failed()
+            
+        return all_passed
 
     def _notify_phase_ready(self):
         if self.app:
             self.app.enable_phase_button("Phase 5- Defining and Naming Themes")
+            # Show success message
+            messagebox.showinfo("Review Complete", "All themes passed the review! Phase 5 is now enabled.")
+
+    def _notify_phase_failed(self):
+        if self.app and hasattr(self.app, "disable_phase_button"):
+            self.app.disable_phase_button("Phase 5- Defining and Naming Themes")
+            # Show failure message
+            messagebox.showwarning("Review Failed", 
+                "Some themes failed the review. Please redo Phase 3 (Generating Themes) before proceeding to Phase 5.")
 
     def _notify_phase_reset(self):
         if self.app and hasattr(self.app, "disable_phase_button"):
@@ -337,18 +394,19 @@ class Phase4ReviewingThemesFrame(BaseStepPage):
             tree.insert("", "end", values=row, tags=(tag,))
 
     def _reset_processed_data(self):
-        if self.processed_tree is None:
-            return
-
-        for row_id in self.processed_tree.get_children():
-            self.processed_tree.delete(row_id)
+        # Clear all processed trees
+        for tree in self.processed_trees.values():
+            for row_id in tree.get_children():
+                tree.delete(row_id)
+        
         self.processed_rows.clear()
-
-        if self.reset_button:
-            self.reset_button.config(state="disabled")
+        self._clear_processed_sheets()
         self._clear_all_downstream_sheets()
         self._reset_downstream_ui()
         self._disable_downstream_buttons()
+        
+        if self.reset_button:
+            self.reset_button.config(state="disabled")
 
     def _clear_all_downstream_sheets(self):
         """Clear all downstream sheets when phase 4 is reset"""
@@ -365,7 +423,9 @@ class Phase4ReviewingThemesFrame(BaseStepPage):
             return
 
         sheets_to_clear = [
-            "step_5_phase_4_reviewing_themes",
+            "step_5_phase_4_reviewing_themes_part_1",
+            "step_5_phase_4_reviewing_themes_part_2",
+            "step_5_phase_4_reviewing_themes_part_3",
             "step_6_phase_5_defining_and_naming_themes",
             "step_7_phase_6_writing_up",
         ]
@@ -409,9 +469,3 @@ class Phase4ReviewingThemesFrame(BaseStepPage):
         for button_name in buttons_to_disable:
             if hasattr(self.app, "disable_phase_button"):
                 self.app.disable_phase_button(button_name)
-
-
-
-
-
-
