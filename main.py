@@ -252,8 +252,29 @@ class ThematicApp:
                 if not df.empty:
                     self.enable_phase_button("Phase 3- Generating Themes")
 
-            # Check for 'step_4_phase_3_generating_themes'
-            if 'step_4_phase_3_generating_themes' in sheet_names:
+            # Check for 'step_4_phase_3_generating_themes' (Phase 3 completion)
+            # Must have all 3 parts to enable Phase 4
+            phase_3_sheets = [
+                'step_4_phase_3_generating_theme_part_1',
+                'step_4_phase_3_generating_theme_part_2',
+                'step_4_phase_3_generating_theme_part_3'
+            ]
+            
+            all_phase_3_sheets_exist = all(sheet in sheet_names for sheet in phase_3_sheets)
+            all_phase_3_sheets_have_data = True
+
+            if all_phase_3_sheets_exist:
+                for sheet in phase_3_sheets:
+                    df = pd.read_excel(self.excel_file_path, sheet_name=sheet)
+                    if df.empty:
+                        all_phase_3_sheets_have_data = False
+                        break
+                
+                if all_phase_3_sheets_have_data:
+                    self.enable_phase_button("Phase 4- Reviewing Themes")
+            
+            # Check for legacy single sheet support (backward compatibility)
+            elif 'step_4_phase_3_generating_themes' in sheet_names:
                 df = pd.read_excel(self.excel_file_path, sheet_name='step_4_phase_3_generating_themes')
                 if not df.empty:
                     self.enable_phase_button("Phase 4- Reviewing Themes")

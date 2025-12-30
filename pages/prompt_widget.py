@@ -1153,6 +1153,6 @@ class BatchPromptTab(PromptTab):
         self._set_run_button_mode("idle")
         self._request_thread = None
         self._reset_timer()
-        # Clear progress label when batch processing completes
-        self.after(0, lambda: self._update_parent_progress("", ""))
+        # Do not clear progress label so user sees final state (e.g. "5 of 5")
+        # self.after(0, lambda: self._update_parent_progress("", ""))
         self._log("Batch processing completed.")

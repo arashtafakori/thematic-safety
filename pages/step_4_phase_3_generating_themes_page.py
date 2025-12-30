@@ -1,4 +1,7 @@
 import re
+import threading
+import time
+from typing import Any, Dict
 from pathlib import Path
 import tkinter as tk
 from tkinter import messagebox, ttk
@@ -8,6 +11,135 @@ from openpyxl import Workbook, load_workbook
 
 from .base_step_page import BaseStepPage
 from .table_widget import TableWidget
+from .prompt_widget import PromptTab
+from .step_4_phase_3_generating_themes_prompt import get_step_4_prompt
+
+
+class Phase3PromptTab(PromptTab):
+    """
+    Specialized PromptTab that processes the 3 parts of thematic analysis sequentially.
+    """
+    def __init__(self, parent, config_path: Path, parent_frame=None, **kwargs):
+        super().__init__(parent, config_path, parent_frame=parent_frame, **kwargs)
+
+    def _on_reset_and_run(self):
+        if self.request_in_progress:
+            self._cancel_current_request()
+            return
+
+        provider_key = self.provider_var.get() or "deepseek"
+        model_name = (self.model_var.get() or "").strip()
+        self._save_selection_to_settings(provider_key, model_name)
+        
+        # 1. Reset data
+        try:
+            if hasattr(self.parent_frame, "_reset_processed_data"):
+                self.parent_frame._reset_processed_data()
+        except Exception:
+            pass
+            
+        # 2. Collect data
+        data_payload = self._collect_table_data()
+        if not data_payload["columns"] or not data_payload["rows"]:
+             messagebox.showwarning("Prompt", "No data available to process.", parent=self)
+             return
+
+        prompt_template = self.prompt_text.get("1.0", "end-1c").strip()
+        if not prompt_template:
+             messagebox.showwarning("Prompt", "Please provide a prompt.", parent=self)
+             return
+
+        # 3. Start thread
+        self.request_in_progress = True
+        self._request_counter += 1
+        request_id = self._request_counter
+        self._active_request_id = request_id
+        self._set_run_button_mode("processing")
+        self._start_timer()
+        
+        self._log(f"Starting sequential processing for 3 parts...")
+
+        thread = threading.Thread(
+            target=self._run_parts_sequence,
+            args=(prompt_template, data_payload, provider_key, model_name, request_id),
+            daemon=True
+        )
+        self._request_thread = thread
+        thread.start()
+
+    def _run_parts_sequence(self, prompt_template, data_payload, provider_key, model_name, request_id):
+        # Update progress to 0 of 3
+        self.after(0, lambda: self._update_parent_progress(0, 3))
+        
+        service = None
+        try:
+            service = self._create_service(provider_key, model_name)
+        except Exception as e:
+            self.after(0, lambda: self._handle_error(str(e), request_id))
+            return
+
+        for part_num in range(1, 4):
+            if request_id in self._cancelled_requests:
+                break
+                
+            self._log_async(f"Processing Part {part_num} of 3...")
+            
+            # Generate specific prompt
+            final_prompt = get_step_4_prompt(prompt_template, data_payload, part_number=part_num)
+            
+            # Retry loop
+            success = False
+            for attempt in range(3):
+                if request_id in self._cancelled_requests:
+                    break
+                try:
+                    response = service.generate_content(final_prompt)
+                    text = self._extract_response_text(response)
+                    
+                    if not text or "Unable to parse AI response" in text:
+                        raise ValueError("Empty or invalid response")
+                    
+                    self.after(0, lambda t=text, p=part_num: self._handle_part_result(t, p))
+                    self._log_async(f"Part {part_num} completed.")
+                    success = True
+                    break
+                except Exception as e:
+                     self._log_async(f"Part {part_num} attempt {attempt+1} failed: {e}")
+                     time.sleep(2)
+            
+            if not success and request_id not in self._cancelled_requests:
+                 self._log_async(f"Part {part_num} failed after retries.")
+            
+            if request_id in self._cancelled_requests:
+                break
+
+            # Update progress
+            self.after(0, lambda p=part_num: self._update_parent_progress(p, 3))
+
+        self.after(0, lambda: self._handle_sequence_completion(request_id))
+
+    def _update_parent_progress(self, current, total):
+        if hasattr(self.parent_frame, "update_progress_label"):
+            if current == "" and total == "":
+                self.parent_frame.update_progress_label("")
+            else:
+                self.parent_frame.update_progress_label(f"{current} of {total}")
+
+    def _handle_part_result(self, text, part_num):
+        idx = part_num - 1
+        if hasattr(self.parent_frame, "update_part_result"):
+             self.parent_frame.update_part_result(text, idx)
+
+    def _handle_sequence_completion(self, request_id):
+        self.request_in_progress = False
+        if self._active_request_id == request_id:
+            self._active_request_id = None
+        self._set_run_button_mode("idle")
+        self._request_thread = None
+        self._reset_timer()
+        # Do not clear progress label so user sees final state (e.g. "3 of 3")
+        # self.after(0, lambda: self._update_parent_progress("", "")) 
+        self._log("All parts processed.")
 
 
 class Phase3GeneratingThemesFrame(BaseStepPage):
@@ -32,6 +164,8 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
         self.processed_text_values = ["", "", ""]
         self.processed_tabs: list[tk.Frame | None] = [None, None, None]
         self.processed_notebook: ttk.Notebook | None = None
+        
+        self.progress_label: tk.Label | None = None
 
         super().__init__(
             parent,
@@ -41,6 +175,11 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
             excel_path=excel_path,
             expect_table=False,
         )
+        
+        # Add progress label to the header's button frame
+        if self.buttons_frame:
+            self.progress_label = tk.Label(self.buttons_frame, text="", bg="#ffffff", font=("Arial", 10))
+            self.progress_label.pack(side="left", padx=(0, 10))
 
         self._populate_data_table()
         self._load_existing_processed_sheets()
@@ -100,6 +239,18 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
     # ------------------------------------------------------------------ #
     def _build_data_tab(self, data_tab: tk.Frame):
         self.data_tree = self._create_table(data_tab, self.table_columns, table_key="data")
+        
+    def _build_prompt_tab(self, parent: tk.Frame):
+        """
+        Override to use Phase3PromptTab.
+        """
+        prompt_panel = Phase3PromptTab(
+            parent,
+            self.prompt_config_path,
+            parent_frame=self,
+            expect_table=False
+        )
+        prompt_panel.pack(fill="both", expand=True)
 
     def _build_processed_tab(self, processed_tab: tk.Frame):
         self._build_processed_tab_notebook(processed_tab)
@@ -231,12 +382,31 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
         if self.processed_text_widgets[part_index] is None:
             return
         self._render_markdown_text(text, part_index)
+    
+    def update_part_result(self, text: str, part_index: int):
+        """Update and persist result for a specific part."""
+        self._set_processed_text(text, part_index)
+        self._persist_processed_text(text, part_index)
+        
+        # Enable reset button if at least one part is done
+        if self.reset_button:
+            self.reset_button.config(state="normal")
+            
+        # Switch notebook to the current part so user sees activity
+        if self.processed_notebook and part_index < len(self.processed_tabs):
+             self.processed_notebook.select(self.processed_tabs[part_index])
+
+        self._notify_phase_ready()
+
+    def update_progress_label(self, text: str):
+        if self.progress_label:
+            self.progress_label.config(text=text)
 
     def _handle_text_result(self, text: str):
+        # Legacy / Single-pass fallback
         if self.reset_button:
             self.reset_button.config(state="normal")
         
-        # Parse the text into three parts based on the section headers
         parts = self._parse_three_parts(text)
         
         for i in range(3):
@@ -248,13 +418,10 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
     def _parse_three_parts(self, text: str) -> list[str]:
         """Parse the full text into three parts based on section headers."""
         parts = ["", "", ""]
-        
-        # Look for the three part headers
         lines = text.split('\n')
         current_part = -1
         
         for line in lines:
-            # Check for part headers
             if "=== PART 1: GENERAL THEMING (ALL CODES) ===" in line:
                 current_part = 0
                 continue
@@ -265,13 +432,11 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
                 current_part = 2
                 continue
             
-            # Add line to current part if we're in a part
             if current_part >= 0:
                 if parts[current_part]:
                     parts[current_part] += '\n'
                 parts[current_part] += line
         
-        # If no headers found, split text into three roughly equal parts
         if current_part == -1:
             lines_per_part = len(lines) // 3
             for i in range(3):
@@ -376,7 +541,9 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
 
     def _notify_phase_ready(self):
         if self.app:
-            self.app.enable_phase_button("Phase 4- Reviewing Themes")
+            # Only enable if all 3 parts have content
+            if all(val and val.strip() for val in self.processed_text_values):
+                self.app.enable_phase_button("Phase 4- Reviewing Themes")
 
     def _notify_phase_reset(self):
         if self.app and hasattr(self.app, "disable_phase_button"):
@@ -486,10 +653,14 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
 
         if self.reset_button:
             self.reset_button.config(state="disabled")
+        if self.progress_label:
+            self.progress_label.config(text="")
+            
         self._clear_processed_sheets()
         self._clear_all_downstream_sheets()
         self._reset_downstream_ui()
         self._disable_downstream_buttons()
+        self._notify_phase_reset()
 
     def _clear_all_downstream_sheets(self):
         """Clear all downstream sheets when phase 3 is reset"""
@@ -557,9 +728,3 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
         for button_name in buttons_to_disable:
             if hasattr(self.app, "disable_phase_button"):
                 self.app.disable_phase_button(button_name)
-
-
-
-
-
-
