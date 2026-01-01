@@ -75,6 +75,11 @@ class Phase5PromptTab(PromptTab):
             self.after(0, lambda: self._handle_error(str(e), request_id))
             return
 
+        # Fetch raw data once
+        raw_data_str = ""
+        if hasattr(self.parent_frame, "get_raw_data_string"):
+            raw_data_str = self.parent_frame.get_raw_data_string()
+
         for part_num in range(1, 4):
             if request_id in self._cancelled_requests:
                 break
@@ -91,7 +96,10 @@ class Phase5PromptTab(PromptTab):
             self._log_async(f"Processing Part {part_num} of 3...")
             
             # Prepare payload
-            data_payload = {"theme_text": input_text}
+            data_payload = {
+                "theme_text": input_text,
+                "raw_data": raw_data_str
+            }
             
             # Generate specific prompt
             final_prompt = get_step_6_prompt(prompt_template, data_payload, part_number=part_num)
@@ -195,6 +203,58 @@ class Phase5DefiningAndNamingThemesFrame(BaseStepPage):
 
         self._load_input_data()
         self._load_existing_processed_sheets()
+
+    def get_raw_data_string(self) -> str:
+        """
+        Reads 'step_1_standard_raw_data' from the Excel file and formats it as a string
+        to be included in the prompt context.
+        """
+        if not self.excel_path:
+            return ""
+
+        excel_path = Path(self.excel_path)
+        if not excel_path.exists():
+            return ""
+
+        try:
+            workbook = load_workbook(excel_path)
+            if "step_1_standard_raw_data" not in workbook.sheetnames:
+                workbook.close()
+                return ""
+            
+            ws = workbook["step_1_standard_raw_data"]
+            rows = list(ws.iter_rows(values_only=True))
+            workbook.close()
+            
+            if not rows:
+                return ""
+
+            # Assume first row is header
+            header = [str(cell) for cell in rows[0] if cell is not None]
+            data_rows = rows[1:]
+            
+            # Format as simple text representation (e.g. JSON-like or Key-Value)
+            # We will format it as:
+            # Row 1: Key=Value, Key=Value...
+            
+            lines = []
+            lines.append("=== RAW DATA SOURCE (Reference for Original Quotes) ===")
+            
+            for i, row in enumerate(data_rows, start=1):
+                row_parts = []
+                for h_idx, col_name in enumerate(header):
+                    val = ""
+                    if h_idx < len(row) and row[h_idx] is not None:
+                        val = str(row[h_idx]).strip()
+                    row_parts.append(f"{col_name}: {val}")
+                
+                lines.append(f"Record {i}: " + " | ".join(row_parts))
+                
+            return "\n".join(lines)
+            
+        except Exception as e:
+            print(f"Error reading raw data: {e}")
+            return ""
 
     # ------------------------------------------------------------------ #
     # Data loading

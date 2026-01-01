@@ -19,6 +19,88 @@ from pages.step_4_phase_3_generating_themes_prompt import get_step_4_prompt
 from pages.default_prompt import get_default_prompt
 
 
+# ------------------------------------------------------------------ #
+# Helper functions for prompt versioning
+# ------------------------------------------------------------------ #
+def load_prompt_history(file_path: Path) -> List[Dict[str, Any]]:
+    if not file_path.exists():
+        return []
+    try:
+        with file_path.open("r", encoding="utf-8") as f:
+            data = json.load(f)
+        
+        # New format: List of dicts
+        if isinstance(data, list):
+            valid = []
+            for item in data:
+                if isinstance(item, dict) and "number" in item and "prompt" in item:
+                    valid.append(item)
+            return sorted(valid, key=lambda x: x["number"])
+            
+        # Old format: Dict
+        if isinstance(data, dict):
+             prompt = data.get("prompt", "")
+             # If prompt is empty and file existed, treat as version 1 empty
+             return [{"number": 1, "prompt": prompt}]
+             
+        return []
+    except (json.JSONDecodeError, OSError):
+        return []
+
+def save_prompt_history(file_path: Path, prompt_text: str) -> None:
+    history = load_prompt_history(file_path)
+    
+    if history:
+        last_num = history[-1]["number"]
+        new_num = last_num + 1
+    else:
+        new_num = 1
+    
+    # Check if content is identical to the latest version?
+    # If identical, maybe we don't save a new version?
+    # User said "every time we change the prompt and save it... save the prompts as a list"
+    # We'll allow saving duplicate content as a new version if the user explicitly clicks save,
+    # or we can be smart. Let's be smart and avoid duplicates if it's EXACTLY the same as the HEAD.
+    if history and history[-1]["prompt"] == prompt_text:
+        # Just return, or maybe update the file to ensure format?
+        # If we return, we might miss converting old format to new format if no change.
+        # But load_prompt_history handles read.
+        # Let's force save to ensure file format update, but maybe reuse number if identical?
+        # No, simpler to just append new version.
+        pass
+
+    history.append({"number": new_num, "prompt": prompt_text})
+    
+    with file_path.open("w", encoding="utf-8") as f:
+        json.dump(history, f, indent=4)
+
+def delete_prompt_version(file_path: Path, version_num: int) -> None:
+    if not file_path.exists():
+        return
+    try:
+        with file_path.open("r", encoding="utf-8") as f:
+            data = json.load(f)
+        
+        if not isinstance(data, list):
+            # If it's old format, we can't really "delete" a version without deleting the whole thing,
+            # but load_prompt_history converts it. So if we are here, it's likely already converted if saved before.
+            return
+
+        # Filter out the version
+        new_history = [item for item in data if item.get("number") != version_num]
+        
+        # Re-number versions to maintain ordinality?
+        # User said "ordinal number", but usually deleting version 2 leaves 1 and 3.
+        # Let's keep existing numbers for now as it's safer, or re-number.
+        # Re-numbering is often better for "ordinal number" feel.
+        # Actually, let's just keep them as is. If user deletes 2, they have 1 and 3.
+        
+        with file_path.open("w", encoding="utf-8") as f:
+            json.dump(new_history, f, indent=4)
+    except (json.JSONDecodeError, OSError):
+        pass
+
+
 class PromptEditor(tk.Toplevel):
     """Simple editor window for editing the Step 1 prompt, with model selection."""
 
@@ -37,6 +119,7 @@ class PromptEditor(tk.Toplevel):
         self.grab_set()
 
         self.config_path = Path(config_path)
+        self.history: List[Dict[str, Any]] = []
 
         # Settings + provider/model selection
         self.project_root = Path(__file__).resolve().parent.parent
@@ -45,9 +128,11 @@ class PromptEditor(tk.Toplevel):
 
         self.provider_var = tk.StringVar(value=self.settings.get("selected_provider", "deepseek"))
         self.model_var = tk.StringVar()
+        self.version_var = tk.StringVar()
 
         self.provider_combo: ttk.Combobox | None = None
         self.model_combo: ttk.Combobox | None = None
+        self.version_combo: ttk.Combobox | None = None
 
         self._build_header_controls()
 
@@ -57,6 +142,26 @@ class PromptEditor(tk.Toplevel):
 
         button_frame = tk.Frame(self)
         button_frame.pack(fill="x", padx=10, pady=10)
+
+        # Version selection in button frame (left side)
+        tk.Label(button_frame, text="Version:").pack(side="left")
+        self.version_combo = ttk.Combobox(
+            button_frame,
+            textvariable=self.version_var,
+            state="readonly",
+            width=5
+        )
+        self.version_combo.pack(side="left", padx=(5, 0))
+        self.version_combo.bind("<<ComboboxSelected>>", self._on_version_change)
+
+        self.delete_button = tk.Button(
+            button_frame,
+            text="Delete version",
+            command=self._delete_current_version,
+            bg="#f44336",
+            fg="white",
+        )
+        self.delete_button.pack(side="left", padx=(8, 0))
 
         tk.Button(
             button_frame,
@@ -72,7 +177,7 @@ class PromptEditor(tk.Toplevel):
             command=self.destroy,
         ).pack(side="right")
 
-        self._load_prompt()
+        self._load_initial_data()
 
         # Center the window on the main application window
         self.update_idletasks()
@@ -272,29 +377,76 @@ class PromptEditor(tk.Toplevel):
     # ------------------------------------------------------------------ #
     # Prompt load/save
     # ------------------------------------------------------------------ #
-    def _load_prompt(self):
-        prompt = ""
-        if self.config_path.exists():
-            try:
-                with self.config_path.open("r", encoding="utf-8") as f:
-                    data = json.load(f)
-                    prompt = data.get("prompt", "")
-            except (json.JSONDecodeError, OSError):
-                prompt = ""
+    def _load_initial_data(self):
+        self._reload_history()
 
-        self.prompt_text.delete("1.0", "end")
-        self.prompt_text.insert("1.0", prompt)
+    def _reload_history(self):
+        self.history = load_prompt_history(self.config_path)
+        
+        # Populate version combo
+        versions = [str(item["number"]) for item in self.history]
+        if self.version_combo:
+            self.version_combo["values"] = versions
+        
+        # Select latest
+        if versions:
+            latest_ver = versions[-1]
+            self.version_var.set(latest_ver)
+            self._display_prompt_by_version(latest_ver)
+            if latest_ver == "1":
+                self.delete_button.config(state="disabled")
+            else:
+                self.delete_button.config(state="normal")
+        else:
+            self.version_var.set("")
+            self.prompt_text.delete("1.0", "end")
+            self.delete_button.config(state="disabled")
+
+    def _display_prompt_by_version(self, version_str: str):
+        try:
+            ver = int(version_str)
+            item = next((i for i in self.history if i["number"] == ver), None)
+            if item:
+                self.prompt_text.delete("1.0", "end")
+                self.prompt_text.insert("1.0", item["prompt"])
+        except ValueError:
+            pass
+
+    def _on_version_change(self, event=None):
+        ver_str = self.version_var.get()
+        if ver_str:
+            self._display_prompt_by_version(ver_str)
+            if ver_str == "1":
+                self.delete_button.config(state="disabled")
+            else:
+                self.delete_button.config(state="normal")
 
     def _save_prompt(self):
         prompt = self.prompt_text.get("1.0", "end-1c")
-        data = {"prompt": prompt}
-
         try:
-            with self.config_path.open("w", encoding="utf-8") as f:
-                json.dump(data, f, indent=4)
+            save_prompt_history(self.config_path, prompt)
             messagebox.showinfo("Prompt Editor", "Prompt saved successfully.")
+            
+            # Reload to update version list
+            self._reload_history()
+            
         except OSError as exc:
             messagebox.showerror("Prompt Editor", f"Unable to save prompt:\n{exc}")
+
+    def _delete_current_version(self):
+        ver_str = self.version_var.get()
+        if not ver_str:
+            return
+            
+        if not messagebox.askyesno("Delete Version", f"Are you sure you want to delete version {ver_str}?"):
+            return
+            
+        try:
+            delete_prompt_version(self.config_path, int(ver_str))
+            self._reload_history()
+            messagebox.showinfo("Delete Version", f"Version {ver_str} deleted.")
+        except Exception as exc:
+            messagebox.showerror("Delete Version", f"Error deleting version:\n{exc}")
 
 
 class PromptTab(tk.Frame):
@@ -307,6 +459,8 @@ class PromptTab(tk.Frame):
         self.parent_frame = parent_frame or parent
         self.config_path = Path(config_path)
         self.expect_table = expect_table
+        
+        self.history: List[Dict[str, Any]] = []
 
         # Settings + provider/model selection
         self.project_root = Path(__file__).resolve().parent.parent
@@ -315,9 +469,11 @@ class PromptTab(tk.Frame):
 
         self.provider_var = tk.StringVar(value=self.settings.get("selected_provider", "deepseek"))
         self.model_var = tk.StringVar()
+        self.version_var = tk.StringVar()
 
         self.provider_combo: ttk.Combobox | None = None
         self.model_combo: ttk.Combobox | None = None
+        self.version_combo: ttk.Combobox | None = None
         self.run_button: tk.Button | None = None
         self.log_text: tk.Text | None = None
 
@@ -351,6 +507,31 @@ class PromptTab(tk.Frame):
             font=("Arial", 10, "bold"),
             bg="#ffffff",
         ).pack(side="left")
+
+        # Version selection
+        tk.Label(
+            prompt_title_frame,
+            text="Version:",
+            bg="#ffffff",
+        ).pack(side="left", padx=(15, 0))
+        
+        self.version_combo = ttk.Combobox(
+            prompt_title_frame,
+            textvariable=self.version_var,
+            state="readonly",
+            width=5
+        )
+        self.version_combo.pack(side="left", padx=(5, 0))
+        self.version_combo.bind("<<ComboboxSelected>>", self._on_version_change)
+
+        self.delete_button = tk.Button(
+            prompt_title_frame,
+            text="Delete",
+            command=self._delete_current_version,
+            bg="#f44336",
+            fg="white",
+        )
+        self.delete_button.pack(side="left", padx=(8, 0))
 
         # Buttons are packed right-to-left
         tk.Button(
@@ -409,7 +590,7 @@ class PromptTab(tk.Frame):
         button_frame = tk.Frame(self, bg="#ffffff")
         button_frame.pack(fill="x", padx=10, pady=10)
 
-        self._load_prompt()
+        self._load_initial_data()
 
     # ------------------------------------------------------------------ #
     # Settings helpers
@@ -963,29 +1144,74 @@ class PromptTab(tk.Frame):
     # ------------------------------------------------------------------ #
     # Prompt load/save
     # ------------------------------------------------------------------ #
-    def _load_prompt(self):
-        prompt = ""
-        if self.config_path.exists():
-            try:
-                with self.config_path.open("r", encoding="utf-8") as f:
-                    data = json.load(f)
-                    prompt = data.get("prompt", "")
-            except (json.JSONDecodeError, OSError):
-                prompt = ""
+    def _load_initial_data(self):
+        self._reload_history()
 
-        self.prompt_text.delete("1.0", "end")
-        self.prompt_text.insert("1.0", prompt)
+    def _reload_history(self):
+        self.history = load_prompt_history(self.config_path)
+        
+        # Populate version combo
+        versions = [str(item["number"]) for item in self.history]
+        if self.version_combo:
+            self.version_combo["values"] = versions
+        
+        # Select latest
+        if versions:
+            latest_ver = versions[-1]
+            self.version_var.set(latest_ver)
+            self._display_prompt_by_version(latest_ver)
+            if latest_ver == "1":
+                self.delete_button.config(state="disabled")
+            else:
+                self.delete_button.config(state="normal")
+        else:
+            self.version_var.set("")
+            self.prompt_text.delete("1.0", "end")
+            self.delete_button.config(state="disabled")
+            
+    def _display_prompt_by_version(self, version_str: str):
+        try:
+            ver = int(version_str)
+            item = next((i for i in self.history if i["number"] == ver), None)
+            if item:
+                self.prompt_text.delete("1.0", "end")
+                self.prompt_text.insert("1.0", item["prompt"])
+        except ValueError:
+            pass
+
+    def _on_version_change(self, event=None):
+        ver_str = self.version_var.get()
+        if ver_str:
+            self._display_prompt_by_version(ver_str)
+            if ver_str == "1":
+                self.delete_button.config(state="disabled")
+            else:
+                self.delete_button.config(state="normal")
 
     def _save_prompt(self):
         prompt = self.prompt_text.get("1.0", "end-1c")
-        data = {"prompt": prompt}
-
+        
         try:
-            with self.config_path.open("w", encoding="utf-8") as f:
-                json.dump(data, f, indent=4)
+            save_prompt_history(self.config_path, prompt)
+            self._reload_history()
             messagebox.showinfo("Prompt Editor", "Prompt saved successfully.")
         except OSError as exc:
             messagebox.showerror("Prompt Editor", f"Unable to save prompt:\n{exc}")
+
+    def _delete_current_version(self):
+        ver_str = self.version_var.get()
+        if not ver_str:
+            return
+            
+        if not messagebox.askyesno("Delete Version", f"Are you sure you want to delete version {ver_str}?"):
+            return
+            
+        try:
+            delete_prompt_version(self.config_path, int(ver_str))
+            self._reload_history()
+            messagebox.showinfo("Delete Version", f"Version {ver_str} deleted.")
+        except Exception as exc:
+            messagebox.showerror("Delete Version", f"Error deleting version:\n{exc}")
 
 
 class BatchPromptTab(PromptTab):
