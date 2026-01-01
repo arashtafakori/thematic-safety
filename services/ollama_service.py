@@ -64,9 +64,14 @@ class OllamaService:
             "model": self.model,
             "messages": messages,
             "stream": False,  # We want the full response at once
+            "options": {
+                "temperature": 0.2
+            }
         }
 
         if extra_payload:
+            if "options" in extra_payload:
+                body["options"].update(extra_payload.pop("options"))
             body.update(extra_payload)
 
         return self._post_chat(body)

@@ -611,8 +611,9 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
         if self.app:
             # Only enable if all 3 parts have content
             if all(val and val.strip() for val in self.processed_text_values):
-                self.app.enable_phase_button("Phase 4- Reviewing Themes")
-                self.app.enable_phase_button("Phase 5- Defining and Naming Themes")
+                if hasattr(self.app, "enable_phase_button"):
+                    self.app.enable_phase_button("Phase 4- Reviewing Themes")
+                    self.app.enable_phase_button("Phase 5- Defining and Naming Themes")
                 
                 # Notify downstream pages to reload their input data
                 for phase_name in ["Phase 4- Reviewing Themes", "Phase 5- Defining and Naming Themes"]:
@@ -623,6 +624,8 @@ class Phase3GeneratingThemesFrame(BaseStepPage):
     def _notify_phase_reset(self):
         if self.app and hasattr(self.app, "disable_phase_button"):
             self.app.disable_phase_button("Phase 4- Reviewing Themes")
+            self.app.disable_phase_button("Phase 5- Defining and Naming Themes")
+            self.app.disable_phase_button("Phase 6- Writing Up")
 
     # ------------------------------------------------------------------ #
     # Search helpers

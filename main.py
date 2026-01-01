@@ -230,31 +230,62 @@ class ThematicApp:
 
             # Check for 'raw_data'
             if 'raw_data' in sheet_names:
-                df = pd.read_excel(self.excel_file_path, sheet_name='raw_data')
+                df = pd.read_excel(xls, sheet_name='raw_data')
                 if not df.empty:
                     self.enable_phase_button("Standard raw data")
 
             # Check for 'step_1_standard_raw_data'
             if 'step_1_standard_raw_data' in sheet_names:
-                df = pd.read_excel(self.excel_file_path, sheet_name='step_1_standard_raw_data')
+                df = pd.read_excel(xls, sheet_name='step_1_standard_raw_data')
                 if not df.empty:
                     self.enable_phase_button("Phase 1- Familiarization")
                     self.enable_phase_button("Phase 2- Coding")
 
             # Check for 'step_2_phase_1_familiarization'
             if 'step_2_phase_1_familiarization' in sheet_names:
-                df = pd.read_excel(self.excel_file_path, sheet_name='step_2_phase_1_familiarization')
-                if not df.empty:
+                df = pd.read_excel(xls, sheet_name='step_2_phase_1_familiarization', header=None)
+                if not df.empty and pd.notna(df.iloc[0, 0]) and str(df.iloc[0, 0]).strip() != "":
                     self.enable_phase_button("Phase 2- Coding")
 
-            # Check for 'step_3_phase_2_coding'
-            if 'step_3_phase_2_coding' in sheet_names:
-                df = pd.read_excel(self.excel_file_path, sheet_name='step_3_phase_2_coding')
+            # Check for Phase 2 completion -> enables Phase 3
+            if 'step_3_phase_2_coding_coding_table' in sheet_names:
+                df = pd.read_excel(xls, sheet_name='step_3_phase_2_coding_coding_table')
+                if not df.empty:
+                    self.enable_phase_button("Phase 3- Generating Themes")
+            elif 'step_3_phase_2_coding' in sheet_names:
+                df = pd.read_excel(xls, sheet_name='step_3_phase_2_coding')
                 if not df.empty:
                     self.enable_phase_button("Phase 3- Generating Themes")
 
+            # Enable Phase 4 and 5 if Phase 2 coding sheets are present and have data
+            coding_parts = [
+                ['step_3_phase_2_coding_text'],
+                ['step_3_phase_2_coding_evaluated_table', 'step_3_phase_2_coding_evaluated'],
+                ['step_3_phase_2_coding_coding_table', 'step_3_phase_2_coding_coding_ta']
+            ]
+            
+            all_parts_present = True
+            for part in coding_parts:
+                found_part = False
+                for sheet in part:
+                    if sheet in sheet_names:
+                        try:
+                            df = pd.read_excel(xls, sheet_name=sheet, header=None)
+                            if not df.empty and not (df.shape[0] == 1 and pd.isna(df.iloc[0, 0])):
+                                found_part = True
+                                break
+                        except Exception:
+                            pass
+                if not found_part:
+                    all_parts_present = False
+                    break
+            
+            if all_parts_present:
+                self.enable_phase_button("Phase 4- Reviewing Themes")
+                self.enable_phase_button("Phase 5- Defining and Naming Themes")
+
             # Check for 'step_4_phase_3_generating_themes' (Phase 3 completion)
-            # Must have all 3 parts to enable Phase 4
+            # Must have all 3 parts to enable Phase 4 & Phase 5
             phase_3_sheets = [
                 'step_4_phase_3_generating_theme_part_1',
                 'step_4_phase_3_generating_theme_part_2',
@@ -266,8 +297,9 @@ class ThematicApp:
 
             if all_phase_3_sheets_exist:
                 for sheet in phase_3_sheets:
-                    df = pd.read_excel(self.excel_file_path, sheet_name=sheet)
-                    if df.empty:
+                    # Phase 3 sheets are text blocks in A1
+                    df = pd.read_excel(xls, sheet_name=sheet, header=None)
+                    if df.empty or pd.isna(df.iloc[0, 0]) or str(df.iloc[0, 0]).strip() == "":
                         all_phase_3_sheets_have_data = False
                         break
                 
@@ -277,8 +309,8 @@ class ThematicApp:
             
             # Check for legacy single sheet support (backward compatibility)
             elif 'step_4_phase_3_generating_themes' in sheet_names:
-                df = pd.read_excel(self.excel_file_path, sheet_name='step_4_phase_3_generating_themes')
-                if not df.empty:
+                df = pd.read_excel(xls, sheet_name='step_4_phase_3_generating_themes', header=None)
+                if not df.empty and pd.notna(df.iloc[0, 0]) and str(df.iloc[0, 0]).strip() != "":
                     self.enable_phase_button("Phase 4- Reviewing Themes")
                     self.enable_phase_button("Phase 5- Defining and Naming Themes")
 
@@ -295,7 +327,7 @@ class ThematicApp:
             if all_phase_4_sheets_exist:
                 for sheet in phase_4_sheets:
                     try:
-                        df = pd.read_excel(self.excel_file_path, sheet_name=sheet, header=None)
+                        df = pd.read_excel(xls, sheet_name=sheet, header=None)
                         if df.empty or pd.isna(df.iloc[0, 0]) or str(df.iloc[0, 0]).strip() == "":
                             all_phase_4_sheets_have_data = False
                             break
@@ -304,38 +336,29 @@ class ThematicApp:
                         break
                 
                 if all_phase_4_sheets_have_data:
-                    # Check if all themes passed (all verdicts are "Pass")
-                    all_themes_passed = True
-                    for sheet in phase_4_sheets:
-                        try:
-                            df = pd.read_excel(self.excel_file_path, sheet_name=sheet, header=None)
-                            if not df.empty:
-                                text_content = str(df.iloc[0, 0])
-                                # Check for Verdicts
-                                verdicts = re.findall(r"Verdict:\s*(.*?)(?:\n|$)", text_content, re.IGNORECASE)
-                                
-                                # If we found verdicts, check them
-                                if verdicts:
-                                    for v in verdicts:
-                                        if "pass" not in v.lower():
-                                            all_themes_passed = False
-                                            break
-                                # If text exists but no verdicts found, it might be partial/malformed, 
-                                # but we strictly require "Pass" verdicts for 100% success if any verdicts are present.
-                                # If strictly NO verdicts are found, is it a pass? 
-                                # Probably not safe to assume pass. But let's stick to explicit failure.
-                        except Exception:
-                            pass
-                            
-                        if not all_themes_passed:
-                            break
-                    
-                    if all_themes_passed:
-                        self.enable_phase_button("Phase 5- Defining and Naming Themes")
-                    else:
-                        # Phase 4 completed but some themes failed
-                        self.enable_phase_button("Phase 4- Reviewing Themes")
-                        self.disable_phase_button("Phase 5- Defining and Naming Themes")
+                    # Enable Phase 5 regardless of verdicts (Pass/Fail)
+                    self.enable_phase_button("Phase 5- Defining and Naming Themes")
+            
+            # Check for Phase 5 completion -> enables Phase 6
+            phase_5_sheets = [
+                'step_6_phase_5_defining_and_naming_themes_part_1',
+                'step_6_phase_5_defining_and_naming_themes_part_2',
+                'step_6_phase_5_defining_and_naming_themes_part_3'
+            ]
+            all_phase_5_sheets_exist = all(sheet in sheet_names for sheet in phase_5_sheets)
+            if all_phase_5_sheets_exist:
+                all_phase_5_sheets_have_data = True
+                for sheet in phase_5_sheets:
+                    df = pd.read_excel(xls, sheet_name=sheet, header=None)
+                    if df.empty or pd.isna(df.iloc[0, 0]) or str(df.iloc[0, 0]).strip() == "":
+                        all_phase_5_sheets_have_data = False
+                        break
+                if all_phase_5_sheets_have_data:
+                    self.enable_phase_button("Phase 6- Writing Up")
+
+        except Exception as e:
+            messagebox.showerror("Error", f"Failed to read Excel sheets:\n{str(e)}")
+            self.disable_all_phase_buttons()
 
         except Exception as e:
             messagebox.showerror("Error", f"Failed to read Excel sheets:\n{str(e)}")

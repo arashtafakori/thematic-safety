@@ -177,3 +177,7 @@ Details: Invalid JSON payload received. Unknown name "system_instruction": Canno
 [2025-12-30T19:18:30.953864] v1 request failed: Gemini API Error (404): models/gemini-3-pro is not found for API version v1, or is not supported for generateContent. Call ListModels to see the list of available models and their supported methods.. Retrying with v1beta...
 [2025-12-30T19:18:30.956907] POST v1beta models/gemini-3-pro (key: AIza...cKWE)
 [2025-12-30T19:18:32.957157] v1beta request also failed: Gemini API Error (404): models/gemini-3-pro is not found for API version v1beta, or is not supported for generateContent. Call ListModels to see the list of available models and their supported methods.
+[2026-01-01T21:02:28.363907] POST v1 models/gemini-3-flash (key: AIza...cKWE)
+[2026-01-01T21:02:29.250340] v1 request failed: Gemini API Error (404): models/gemini-3-flash is not found for API version v1, or is not supported for generateContent. Call ListModels to see the list of available models and their supported methods.. Retrying with v1beta...
+[2026-01-01T21:02:29.251336] POST v1beta models/gemini-3-flash (key: AIza...cKWE)
+[2026-01-01T21:02:29.934151] v1beta request also failed: Gemini API Error (404): models/gemini-3-flash is not found for API version v1beta, or is not supported for generateContent. Call ListModels to see the list of available models and their supported methods.

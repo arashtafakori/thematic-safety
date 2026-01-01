@@ -83,7 +83,7 @@ class GeminiService:
         body: Dict[str, Any] = {
             "contents": contents,
             "generationConfig": {
-                "temperature": 0.7,
+                "temperature": 0.2,
                 "topP": 0.95,
                 "topK": 40,
                 "maxOutputTokens": 8192,

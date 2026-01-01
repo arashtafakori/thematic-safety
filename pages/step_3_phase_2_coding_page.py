@@ -419,7 +419,12 @@ class Phase2CodingFrame(BaseStepPage):
             if 'workbook' in locals() and workbook: workbook.close()
     
     def _notify_phase_ready(self):
-        if self.app: self.app.enable_phase_button("Phase 3- Generating Themes")
+        if self.app:
+            self.app.enable_phase_button("Phase 3- Generating Themes")
+            # If all coding sheets are ready, also enable Phase 4 and 5
+            if (self.processed_text_value and self.evaluated_rows and self.coding_rows):
+                self.app.enable_phase_button("Phase 4- Reviewing Themes")
+                self.app.enable_phase_button("Phase 5- Defining and Naming Themes")
 
     def _notify_phase_reset(self):
         if self.app: self.app.disable_phase_button("Phase 3- Generating Themes")

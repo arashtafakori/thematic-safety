@@ -391,14 +391,15 @@ class Phase4ReviewingThemesFrame(BaseStepPage):
             )
 
     def _notify_phase_failure(self, failed_parts):
-        if self.app and hasattr(self.app, "disable_phase_button"):
-            self.app.disable_phase_button("Phase 5- Defining and Naming Themes")
+        # Even if review fails, we enable Phase 5 so user can proceed if they choose to ignore warnings
+        if self.app and hasattr(self.app, "enable_phase_button"):
+            self.app.enable_phase_button("Phase 5- Defining and Naming Themes")
             
             parts_str = ", ".join(f"Part {p}" for p in failed_parts)
             messagebox.showwarning(
-                "Review Failed", 
+                "Review Completed with Issues", 
                 f"Issues found in {parts_str}. Some themes did not pass the review.\n"
-                "Please refine your themes in Phase 3 and try again."
+                "Phase 5 is enabled, but you may want to refine your themes in Phase 3 first."
             )
 
     # ------------------------------------------------------------------ #

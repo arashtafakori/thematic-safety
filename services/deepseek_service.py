@@ -68,6 +68,7 @@ class DeepseekService:
         body: Dict[str, Any] = {
             "model": self.model,
             "messages": messages,
+            "temperature": 0.2,
         }
 
         if extra_payload:
